@@ -132,9 +132,9 @@
   .cal-legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 
   /* alttan açılan pencereler */
-  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: flex-end; justify-content: center; z-index: 70; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.22); display: none; align-items: flex-end; justify-content: center; z-index: 70; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
   .modal-backdrop.open { display: flex; }
-  .modal-card { background: rgba(28,28,30,.92); backdrop-filter: saturate(200%) blur(26px); -webkit-backdrop-filter: saturate(200%) blur(26px); border: .5px solid var(--glass-edge); border-radius: 32px; padding: 20px; width: 100%; max-width: 480px; max-height: 85vh; overflow-y: auto; color: var(--fg); }
+  .modal-card { background: rgba(255,255,255,.92); box-shadow: 0 12px 40px rgba(0,0,0,.16); backdrop-filter: saturate(200%) blur(26px); -webkit-backdrop-filter: saturate(200%) blur(26px); border: .5px solid var(--glass-edge); border-radius: 32px; padding: 20px; width: 100%; max-width: 480px; max-height: 85vh; overflow-y: auto; color: var(--fg); }
   .modal-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; gap: 10px; }
   .modal-head .card-eyebrow { font-size: 13px; font-weight: 600; color: var(--fg2); }
   .modal-title { font-weight: 700; font-size: 22px; color: var(--fg); margin-top: 2px; }
@@ -501,7 +501,7 @@ main.grid{margin-top:8px}
 
 
 /* koç penceresi */
-.scrim{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .3s}
+.scrim{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.22);opacity:0;pointer-events:none;transition:opacity .3s}
 .scrim.on{opacity:1;pointer-events:auto}
 .sheet{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:61;max-width:444px;margin:0 auto;height:min(76vh,620px);border-radius:32px;transform:translateY(110%);transition:transform .4s cubic-bezier(.3,.8,.3,1),visibility .4s;display:flex;flex-direction:column;overflow:hidden;background:rgba(255,255,255,.9);visibility:hidden}
 .sheet.on{transform:none;visibility:visible}
@@ -575,7 +575,7 @@ main.grid{margin-top:8px}
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
-const APP_VERSION = "4.11.0";
+const APP_VERSION = "4.12.0";
 const IMG_BASE = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
 const MEDIA = {
   bench: { dbId: "Barbell_Bench_Press_-_Medium_Grip", tip: "Sırtın bankta düz, ayaklar yerde sabit. Bar göğüs hizasına iner, dirsekler tam kilitlenmeden yukarı it." },
@@ -967,7 +967,7 @@ const PROGRAM = {
     { slot: "quad_core", scheme: "3 × 12-15", v: ["Hanging_Leg_Raise", "Cable_Crunch", "Barbell_Ab_Rollout_-_On_Knees", "Decline_Reverse_Crunch", "Ab_Crunch_Machine", "Reverse_Crunch"] },
   ]},
   upper_pull: { label: "Upper — Çekiş", sub: "Sırt / Biceps / Arka omuz", slots: [
-    { slot: "pull_main", scheme: "4 × 6-8", heavy: true, v: ["Barbell_Deadlift", "Rack_Pulls", "Trap_Bar_Deadlift"] },
+    { slot: "pull_main", scheme: "4 × 6-8", heavy: true, v: ["Barbell_Deadlift", "Rack_Pulls"] },
     { slot: "pull_vert", scheme: "3 × 8-10", v: ["Wide-Grip_Lat_Pulldown", "Close-Grip_Front_Lat_Pulldown", "V-Bar_Pulldown", "Underhand_Cable_Pulldowns", "One_Arm_Lat_Pulldown", "Chin-Up"] },
     { slot: "pull_row", scheme: "3 × 10-12", v: ["Seated_Cable_Rows", "Bent_Over_Barbell_Row", "One-Arm_Dumbbell_Row", "T-Bar_Row_with_Handle", "Reverse_Grip_Bent-Over_Rows", "Dumbbell_Incline_Row", "Seated_One-arm_Cable_Pulley_Rows"] },
     { slot: "pull_rear", scheme: "3 × 15", v: ["Face_Pull", "Reverse_Machine_Flyes", "Cable_Rear_Delt_Fly", "Seated_Bent-Over_Rear_Delt_Raise", "Cable_Rope_Rear-Delt_Rows"] },
@@ -994,7 +994,7 @@ const PROGRAM = {
     { slot: "fbb_hinge", scheme: "3 × 12 (hafif)", v: ["Romanian_Deadlift", "Stiff-Legged_Dumbbell_Deadlift", "Pull_Through"] },
     { slot: "fbb_press", scheme: "3 × 12 (hafif)", v: ["Dumbbell_Shoulder_Press", "Machine_Shoulder_Military_Press"] },
     { slot: "fbb_pull", scheme: "3 × 12-15 (hafif)", v: ["Wide-Grip_Lat_Pulldown", "V-Bar_Pulldown", "Close-Grip_Front_Lat_Pulldown"] },
-    { slot: "fbb_glute", scheme: "3 × 15", v: ["Butt_Lift_Bridge", "Barbell_Glute_Bridge", "Reverse_Crunch"] },
+    { slot: "fbb_glute", scheme: "3 × 15", v: ["Butt_Lift_Bridge", "Barbell_Glute_Bridge", "Single_Leg_Glute_Bridge"] },
   ]},
   rest: { label: "Dinlenme", sub: "Serbest gün", slots: [] },
 };
@@ -1012,7 +1012,8 @@ function buildProgramDay(dayType, dateStr, entry) {
   const def = PROGRAM[dayType];
   if (!def) return LEGACY_DAY_TYPES.rest;
   const exercises = def.slots.map((s, i) => {
-    const id = s.v[slotVariantIndex(s, i, dateStr, entry)];
+    const pick = entry && entry.slotPick && entry.slotPick[s.slot];
+    const id = pick && LIB[pick] ? pick : s.v[slotVariantIndex(s, i, dateStr, entry)];
     const lib = LIB[id];
     return { id, name: lib.n, scheme: s.scheme, tip: lib.t, region: REGIONS[lib.r], slot: s.slot, variants: s.v.length };
   });
@@ -2304,9 +2305,9 @@ function toggleDayTrained(dateStr) {
 function setDayFocus(dateStr, type) {
   if (type && !isEffectiveTrainingDay(dateStr, profile.trainingDays || DEFAULT_TRAINING_DAYS, profile.trainingDayOverrides || {})) setDayOverride(dateStr, true);
   const current = getEntry(dateStr);
-  logs[dateStr] = { ...current, focusType: type || null, aiWorkout: null, variantShift: {} };
+  logs[dateStr] = { ...current, focusType: type || null, aiWorkout: null, aiWorkoutHidden: null, variantShift: {}, slotPick: {} };
   persistLogs();
-  if (dateStr === today) { autoGenAttemptedDate = null; autoGenError = ""; }
+  if (dateStr === today) { markAutoGenAttempt(null); autoGenError = ""; }
 }
 
 // Weekly streak: how many planned sessions have actually been completed in the
@@ -3145,7 +3146,8 @@ function addMeal(entry, newMeal) {
   const nextMeals = [...(entry.meals || []), newMeal];
   const t = sumMeals(nextMeals);
   updateEntry(activeDate, { meals: nextMeals, calories: t.kcal, protein: t.protein, carbs: t.carbs, fat: t.fat });
-  maybeAdjustPlanForNutrition();
+  // v4.12: öğün sonrası otomatik yeniden planlama kaldırıldı (her öğün bir AI isteği
+  // harcıyordu, hareketler de pek değişmiyordu). Plan günde bir kez kurulur.
 }
 
 function attachNutritionHandlers(entry, targets) {
@@ -3155,7 +3157,6 @@ function attachNutritionHandlers(entry, targets) {
       const t = sumMeals(nextMeals);
       updateEntry(activeDate, { meals: nextMeals, calories: t.kcal, protein: t.protein, carbs: t.carbs, fat: t.fat });
       render();
-      maybeAdjustPlanForNutrition();
     });
   });
 
@@ -3251,7 +3252,10 @@ let aiGenError = "";
 let openLogKey = null; // which exercise's set-log panel is expanded
 
 // Auto plan state
-let autoGenAttemptedDate = null;   // guards against repeat calls on re-render
+// Günde tek otomatik deneme; uygulama kapanıp açılsa da hatırlansın (localStorage).
+const AUTOGEN_DATE_KEY = "enti-autogen-date";
+let autoGenAttemptedDate = (() => { try { return localStorage.getItem(AUTOGEN_DATE_KEY); } catch (e) { return null; } })();
+function markAutoGenAttempt(d) { autoGenAttemptedDate = d; try { if (d) localStorage.setItem(AUTOGEN_DATE_KEY, d); else localStorage.removeItem(AUTOGEN_DATE_KEY); } catch (e) {} }
 let autoGenLoading = false;
 let autoGenError = "";
 let planAdjustLoading = false;
@@ -3290,11 +3294,12 @@ async function maybeAutoGeneratePlan() {
   if (autoGenAttemptedDate === today) return;       // one attempt per day
   const entry = getEntry(today);
   if (aiPlanValid(entry, entry.dayType, today)) return;
+  if (entry.aiWorkoutHidden) return;                // kullanıcı standart programa döndü → tekrar planlama
   if (entry.dayType === "rest") return;             // nothing to plan on rest days
   if (workoutStartedOrDone(entry)) return;          // already trained today → leave it alone
   if (!getGeminiKey()) return;                      // no key → keep static program
 
-  autoGenAttemptedDate = today;
+  markAutoGenAttempt(today);
   autoGenLoading = true;
   autoGenError = "";
   render();
@@ -3309,7 +3314,7 @@ async function maybeAutoGeneratePlan() {
     );
     aiWorkout.nutritionSnapshot = { kcal: totals.kcal, protein: totals.protein };
     aiWorkout.autoGenerated = true;
-    updateEntry(today, { aiWorkout, doneExercises: {}, customExercises: [] });
+    updateEntry(today, { aiWorkout, aiWorkoutHidden: null, doneExercises: {}, customExercises: [] });
   } catch (e) {
     autoGenError = e.message || "Bilinmeyen hata";
   } finally {
@@ -3404,7 +3409,9 @@ function aiSwapCandidates(ex, planExercises) {
   const inPlan = new Set(planExercises.map(e => aiSwapLibId(e)).filter(Boolean));
   const sameRegion = LIB_RAW.map(x => x[0]).filter(x => LIB[x].r === r);
   let pool = sameRegion;
-  if (pool.filter(x => !inPlan.has(x)).length < 2) {
+  // Değiştir aynı bölgede kalır. Sadece o bölgede hiç başka hareket yoksa aynı kasın
+  // diğer kısmına bakılır (örn. triceps → yine triceps); başka kas grubuna asla geçmez.
+  if (pool.filter(x => !inPlan.has(x)).length < 1) {
     const g = LIB_GROUPS.find(g => g.regions.includes(r));
     if (g) pool = [...sameRegion, ...libByGroup(g.key).map(e => e.id).filter(x => !sameRegion.includes(x))];
   }
@@ -3429,7 +3436,7 @@ function renderTraining(entry, phase, weeksRemaining) {
     return `<div class="exb"><div class="ex ${done ? "done" : ""}">
         <button class="ck" data-toggle="${ex.id}" aria-label="${esc(ex.name)} tamamlandı">${UI_TICK}</button>
         <button class="t" data-toggle="${ex.id}"><b>${esc(ex.name)}${custom ? ` <span class="extra-tag">· ekstra</span>` : ""}</b><span>${region ? `<span class="rg">${esc(region)}</span> · ` : ""}${esc(ex.scheme)}</span></button>
-        ${!custom && ex.slot && ex.variants > 1 && !done ? `<button class="sm" data-swap-slot="${ex.slot}" aria-label="Başka varyasyon">⇄</button>` : ""}
+        ${!custom && ex.slot && !done && aiSwapCandidates(ex, dayInfo.exercises).length ? `<button class="sm" data-swap-slot="${ex.slot}" data-swap-id="${esc(ex.id)}" aria-label="Başka varyasyon">⇄</button>` : ""}
         ${!custom && dayInfo.isAI && !done && aiSwapCandidates(ex, dayInfo.exercises).length ? `<button class="sm" data-ai-swap="${esc(ex.id)}" aria-label="Başka hareketle değiştir">⇄</button>` : ""}
         <button class="sm kg ${sets.length ? "has" : ""}" data-log="${esc(ex.name)}" aria-label="Set kaydı">${sets.length ? `${sets.length}✓` : "kg"}</button>
         ${infoId ? `<button class="sm" data-info="${infoId}" data-name="${esc(ex.name)}" data-scheme="${esc(ex.scheme)}" data-tip="${esc(ex.tip || "")}" aria-label="Nasıl yapılır">i</button>` : ""}
@@ -3469,6 +3476,7 @@ function renderTraining(entry, phase, weeksRemaining) {
       </div>
       ${aiGenError ? `<div class="chat-error">Plan oluşturulamadı: ${esc(aiGenError)}</div>` : ""}
       ${dayInfo.isAI ? `<button class="relink" id="aiRevertBtn">Standart programa dön</button>` : ""}
+      ${!dayInfo.isAI && aiPlanValid({ ...entry, aiWorkout: entry.aiWorkoutHidden }, entry.dayType, activeDate) ? `<button class="relink" id="aiRestoreBtn">✨ AI programa dön</button>` : ""}
     </section>
 
     <section class="tile"><div class="th"><h2>Kardiyo</h2></div><div class="cap">${dayInfo.cardio ? "Antrenman sonrası" : "Bugün yok"}</div>
@@ -3489,7 +3497,7 @@ function renderTraining(entry, phase, weeksRemaining) {
     </section>
 
     <section class="tile wide"><div class="th"><h2>Otomatik plan</h2><input type="checkbox" class="switch" id="autoPlanToggle" aria-label="Otomatik plan" ${autoPlanEnabled() ? "checked" : ""} /></div>
-      <div class="sub">Her gün planı kendisi kurar, yediklerine göre günceller.</div>
+      <div class="sub">Her antrenman günü planı bir kez kendisi kurar. Yeniden kurmak için "Yeniden Planla"ya bas.</div>
     </section>
 
     ${renderSuggestCard()}
@@ -3533,7 +3541,7 @@ function attachTrainingHandlers(entry) {
       const aiWorkout = await generateTodayWorkout(dayCtx, historyLines, lastPerfLines);
       const totalsNow = sumMeals(entry.meals);
       aiWorkout.nutritionSnapshot = { kcal: totalsNow.kcal, protein: totalsNow.protein };
-      updateEntry(activeDate, { aiWorkout, doneExercises: {}, customExercises: [] });
+      updateEntry(activeDate, { aiWorkout, aiWorkoutHidden: null, doneExercises: {}, customExercises: [] });
     } catch (e) {
       aiGenError = e.message || "Bilinmeyen hata";
     } finally {
@@ -3543,15 +3551,21 @@ function attachTrainingHandlers(entry) {
   });
   const aiRevertBtn = document.getElementById("aiRevertBtn");
   if (aiRevertBtn) aiRevertBtn.addEventListener("click", () => {
-    updateEntry(activeDate, { aiWorkout: null });
-    if (activeDate === today) autoGenAttemptedDate = today; // don't instantly re-plan
+    // AI planı silinmez, saklanır: "AI programa dön" ile geri gelir.
+    updateEntry(activeDate, { aiWorkout: null, aiWorkoutHidden: entry.aiWorkout });
+    if (activeDate === today) markAutoGenAttempt(today); // don't instantly re-plan
+    render();
+  });
+  const aiRestoreBtn = document.getElementById("aiRestoreBtn");
+  if (aiRestoreBtn) aiRestoreBtn.addEventListener("click", () => {
+    updateEntry(activeDate, { aiWorkout: entry.aiWorkoutHidden, aiWorkoutHidden: null });
     render();
   });
   const autoPlanToggle = document.getElementById("autoPlanToggle");
   if (autoPlanToggle) autoPlanToggle.addEventListener("change", () => {
     profile = { ...profile, autoAiPlan: autoPlanToggle.checked };
     persistProfile();
-    if (autoPlanToggle.checked) autoGenAttemptedDate = null; // allow an immediate attempt
+    if (autoPlanToggle.checked) markAutoGenAttempt(null); // allow an immediate attempt
     render();
   });
   const planNoteDismiss = document.getElementById("planNoteDismiss");
@@ -3578,10 +3592,16 @@ function attachTrainingHandlers(entry) {
   });
   document.querySelectorAll("[data-swap-slot]").forEach(el => {
     el.addEventListener("click", () => {
+      // Aynı bölgedeki sıradaki hareket (kütüphaneden), başka bölgeye geçmez.
       const slot = el.dataset.swapSlot;
-      const vs = { ...(entry.variantShift || {}) };
-      vs[slot] = (vs[slot] || 0) + 1;
-      updateEntry(activeDate, { variantShift: vs });
+      const dayEx = effectiveDayInfo(entry, entry.dayType, activeDate).exercises;
+      const old = dayEx.find(e => e.id === el.dataset.swapId);
+      if (!old) return;
+      const pool = aiSwapCandidates(old, dayEx);
+      if (!pool.length) return;
+      const cur = pool.indexOf(aiSwapLibId(old));
+      const nextId = pool[(cur + 1) % pool.length];
+      updateEntry(activeDate, { slotPick: { ...(entry.slotPick || {}), [slot]: nextId } });
       render();
     });
   });
