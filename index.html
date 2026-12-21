@@ -442,8 +442,10 @@ main.grid{margin-top:8px}
 .field{flex:1;min-width:0;height:38px;border-radius:19px;border:.5px solid var(--glass-edge);background:var(--tile2);padding:0 16px;font:inherit;font-size:16px;color:var(--fg)}
 .field::placeholder{color:var(--fg3)}
 .send{width:38px;height:38px;border-radius:50%;background:var(--lime);color:#000;display:grid;place-items:center;flex:none}
-.trio{display:grid;grid-template-columns:1fr 1fr 1fr 38px;gap:8px;margin-top:8px}
-.trio input{min-width:0;height:34px;border-radius:12px;border:0;background:var(--tile2);padding:0 10px;font:inherit;font-size:16px;color:var(--fg)}
+.trio{display:grid;grid-template-columns:1fr 1fr 1fr 38px;gap:8px;margin:8px 0 12px}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;appearance:none;margin:0}
+.trio input{min-width:0;width:100%;box-sizing:border-box;text-overflow:ellipsis;height:34px;border-radius:12px;border:0;background:var(--tile2);padding:0 10px;font:inherit;font-size:16px;color:var(--fg)}
 .trio button{height:34px;border-radius:12px;background:var(--tile2);color:var(--lime);font-size:22px}
 .meal{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:.5px solid var(--line)}
 .meal:first-of-type{margin-top:12px}
@@ -575,7 +577,7 @@ main.grid{margin-top:8px}
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
-const APP_VERSION = "4.13.1";
+const APP_VERSION = "4.13.2";
 const IMG_BASE = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
 const MEDIA = {
   bench: { dbId: "Barbell_Bench_Press_-_Medium_Grip", tip: "Sırtın bankta düz, ayaklar yerde sabit. Bar göğüs hizasına iner, dirsekler tam kilitlenmeden yukarı it." },
