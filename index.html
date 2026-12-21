@@ -18,8 +18,8 @@
     color-scheme: light;
     --bg: #F2F2F7; --tile: #FFFFFF; --tile2: #EEEEF2; --tile3: #E2E2E8; --line: rgba(0,0,0,.08);
     --fg: #111114; --fg2: rgba(60,60,67,.66); --fg3: rgba(60,60,67,.38);
-    --pink: #EE5A36; --lime: #169B5A; --cyan: #2479D8; --purple: #8E72F0; --blue: #2E9BFF;
-    --orange: #EE9B1C; --yellow: #F2B705; --green: #32D74B; --red: #FF453A;
+    --pink: #E8452C; --lime: #13A05C; --cyan: #1F7AE0; --purple: #7457E0; --blue: #2B86E8;
+    --orange: #E8890F; --yellow: #DFA200; --green: #13A05C; --red: #FF453A;
     --glass: rgba(255,255,255,.72); --glass-edge: rgba(0,0,0,.08);
     --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
     --round: "SF Pro Rounded", ui-rounded, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
@@ -383,52 +383,53 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lime);outline-o
 .avatar{justify-self:end;width:38px;height:38px;border-radius:50%;background:conic-gradient(from 200deg,var(--orange),var(--pink),var(--orange));display:grid;place-items:center;font-weight:700;font-size:13px;position:relative}
 .avatar::after{content:"";position:absolute;inset:2.5px;border-radius:50%;background:#FFF1EA}
 .avatar span{position:relative;z-index:1;display:flex;align-items:center;gap:1px}
-main.grid{margin-top:14px}
+main.grid{margin-top:8px}
 /* tiles */
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.tile{background:var(--tile);box-shadow:0 1px 3px rgba(0,0,0,.06);border-radius:24px;padding:16px 18px 18px;min-width:0;position:relative;text-align:left;display:block;width:100%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:linear-gradient(180deg,#FFFFFF 0%,#FAFAFC 100%);box-shadow:0 1px 2px rgba(16,24,40,.04),0 6px 18px rgba(16,24,40,.05);border-radius:20px;padding:13px 14px 14px;min-width:0;position:relative;text-align:left;display:block;width:100%}
 .wide{grid-column:1/-1}
-.th{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
-.th h2{font-size:20px;font-weight:700;margin:0;letter-spacing:.2px;line-height:1.2}
-.go{width:24px;height:24px;border-radius:50%;background:var(--tile2);display:grid;place-items:center;color:var(--fg2);flex:none}
-.cap{font-size:15px;color:var(--fg);margin-top:4px}
-.big{font-size:38px;font-weight:600;line-height:1.1}
-.big small{font-size:22px;font-weight:700;text-transform:uppercase}
-.mid{font-size:28px;font-weight:600;line-height:1.1}
-.mid small{font-size:16px;font-weight:700;text-transform:uppercase}
-.sub{font-size:13px;color:var(--fg2);margin-top:4px;line-height:1.35}
+.th{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+.th h2{font-size:16px;font-weight:700;margin:0;letter-spacing:.2px;line-height:1.2}
+.go{width:22px;height:22px;border-radius:50%;background:var(--tile2);display:grid;place-items:center;color:var(--fg2);flex:none}
+.cap{font-size:12.5px;color:var(--fg2);margin-top:1px}
+.big{font-size:28px;font-weight:650;line-height:1.15;margin-top:4px}
+.big small{font-size:13px;font-weight:700;text-transform:uppercase}
+.mid{font-size:23px;font-weight:650;line-height:1.15;margin-top:4px}
+.mid small{font-size:12px;font-weight:700;text-transform:uppercase}
+.sub{font-size:12px;color:var(--fg2);margin-top:4px;line-height:1.35}
 .empty{font-size:15px;color:var(--fg2);text-align:center;padding:26px 6px}
 
 /* tinted pill buttons like "Özeti Düzenle" */
-.tint{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;border-radius:26px;font-weight:600;font-size:17px}
+.tint{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:44px;border-radius:22px;font-weight:600;font-size:15px}
 .tint.lime{background:color-mix(in srgb,var(--lime) 13%, #FFFFFF);color:var(--lime)}
 .tint.orange{background:color-mix(in srgb,var(--orange) 13%, #FFFFFF);color:var(--orange)}
 .daychoice{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--tile2);border-radius:26px;padding:4px}
-.daychoice button{height:44px;border-radius:22px;font-weight:600;font-size:15px;color:var(--fg2);display:flex;align-items:center;justify-content:center;gap:6px;transition:background .2s,color .2s}
+.daychoice button{height:36px;border-radius:18px;font-weight:600;font-size:14px;color:var(--fg2);display:flex;align-items:center;justify-content:center;gap:6px;transition:background .2s,color .2s}
 .daychoice button[aria-pressed="true"].tr{background:color-mix(in srgb,var(--lime) 14%, #FFFFFF);color:var(--lime)}
 .daychoice button[aria-pressed="true"].rs{background:color-mix(in srgb,var(--purple) 16%, #FFFFFF);color:var(--purple)}
 
 /* rings */
-.ringrow{display:flex;align-items:center;gap:18px;margin-top:8px}
+.ringrow{display:flex;align-items:center;gap:18px;margin-top:6px}
+.ringbox{position:relative;flex:none}.ringbox>i{position:absolute;border-radius:50%}.ringbox>b{position:absolute;border-radius:50%}
 .ringrow svg{flex:none}
 .ringrow circle{fill:none;stroke-linecap:round;transition:stroke-dasharray .7s cubic-bezier(.3,.7,.3,1)}
-.leg{display:grid;gap:10px;min-width:0}
-.leg .l{font-size:15px;font-weight:500}
-.leg .v{font-size:22px;font-weight:600;line-height:1.1}
-.leg .v small{font-size:15px;font-weight:700;text-transform:uppercase}
+.leg{display:grid;gap:7px;min-width:0}
+.leg .l{font-size:12.5px;font-weight:500;color:var(--fg2)}
+.leg .v{font-size:19px;font-weight:600;line-height:1.1}
+.leg .v small{font-size:11px;font-weight:700;text-transform:uppercase}
 
 /* hourly charts */
-.hours{margin-top:12px;height:86px;position:relative;display:grid;grid-template-columns:repeat(24,1fr);align-items:end;gap:0;
+.hours{margin-top:8px;height:40px;position:relative;display:grid;grid-template-columns:repeat(24,1fr);align-items:end;gap:0;
   background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px calc(100%/24));border-bottom:.5px solid var(--line)}
-.hours i{display:block;width:3px;margin:0 auto;border-radius:2px;min-height:3px}
-.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--fg3);margin-top:5px;padding-right:20%}
-.days{margin-top:12px;height:86px;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end}
-.days i{display:block;border-radius:4px;min-height:4px}
-.dlab{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;font-size:11px;color:var(--fg3);text-align:center;margin-top:5px}
+.hours i{display:block;width:4px;margin:0 auto;border-radius:2px;min-height:3px}
+.axis{display:flex;justify-content:space-between;font-size:10px;color:var(--fg3);margin-top:5px;padding-right:20%}
+.days{margin-top:8px;height:40px;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;justify-items:center}
+.days i{display:block;width:8px;border-radius:4px;min-height:4px}
+.dlab{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;font-size:10px;color:var(--fg3);text-align:center;margin-top:5px}
 
 /* stepper */
-.steps{display:flex;gap:8px;margin-top:12px}
-.steps button{flex:1;height:36px;border-radius:18px;background:var(--tile2);font-size:20px;font-weight:500;display:grid;place-items:center}
+.steps{display:flex;gap:8px;margin-top:10px}
+.steps button{flex:1;height:30px;border-radius:15px;background:var(--tile2);font-size:17px;font-weight:500;display:grid;place-items:center}
 .steps button:active{transform:scale(.96)}
 
 /* gauge */
@@ -438,12 +439,12 @@ main.grid{margin-top:14px}
 
 /* inputs */
 .compose{display:flex;gap:8px;align-items:center;margin-top:10px}
-.field{flex:1;min-width:0;height:44px;border-radius:22px;border:.5px solid var(--glass-edge);background:var(--tile2);padding:0 16px;font:inherit;font-size:16px;color:var(--fg)}
+.field{flex:1;min-width:0;height:38px;border-radius:19px;border:.5px solid var(--glass-edge);background:var(--tile2);padding:0 16px;font:inherit;font-size:16px;color:var(--fg)}
 .field::placeholder{color:var(--fg3)}
-.send{width:44px;height:44px;border-radius:50%;background:var(--lime);color:#000;display:grid;place-items:center;flex:none}
-.trio{display:grid;grid-template-columns:1fr 1fr 1fr 44px;gap:8px;margin-top:8px}
-.trio input{min-width:0;height:40px;border-radius:12px;border:0;background:var(--tile2);padding:0 10px;font:inherit;font-size:16px;color:var(--fg)}
-.trio button{height:40px;border-radius:12px;background:var(--tile2);color:var(--lime);font-size:22px}
+.send{width:38px;height:38px;border-radius:50%;background:var(--lime);color:#000;display:grid;place-items:center;flex:none}
+.trio{display:grid;grid-template-columns:1fr 1fr 1fr 38px;gap:8px;margin-top:8px}
+.trio input{min-width:0;height:34px;border-radius:12px;border:0;background:var(--tile2);padding:0 10px;font:inherit;font-size:16px;color:var(--fg)}
+.trio button{height:34px;border-radius:12px;background:var(--tile2);color:var(--lime);font-size:22px}
 .meal{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:.5px solid var(--line)}
 .meal:first-of-type{margin-top:12px}
 .meal .t{flex:1;min-width:0}
@@ -465,15 +466,15 @@ main.grid{margin-top:14px}
 /* exercises */
 .exb{border-top:.5px solid var(--line)}
 .exlist{margin-top:8px}
-.ex{display:flex;align-items:center;gap:10px;padding:12px 0}
+.ex{display:flex;align-items:center;gap:10px;padding:9px 0}
 .ck{width:30px;height:30px;border-radius:50%;border:2px solid var(--fg3);display:grid;place-items:center;flex:none;transition:all .2s}
 .ck svg{opacity:0;color:#000}
 .ex.done .ck{background:var(--orange);border-color:var(--orange)}
 .ex.done .ck svg{opacity:1}
 .ex .t{flex:1;min-width:0;text-align:left}
-.ex .t b{display:block;font-weight:600;font-size:16px}
+.ex .t b{display:block;font-weight:600;font-size:15px}
 .ex.done .t b{color:var(--fg2);text-decoration:line-through}
-.ex .t span{font-size:13px;color:var(--fg2)}
+.ex .t span{font-size:12px;color:var(--fg2)}
 .sm{width:30px;height:30px;border-radius:50%;background:var(--tile2);display:grid;place-items:center;color:var(--orange);flex:none;font-weight:700;font-size:14px}
 .switch{appearance:none;-webkit-appearance:none;margin:0;width:51px;height:31px;border-radius:999px;background:var(--tile2);position:relative;flex:none;transition:background .2s;cursor:pointer}
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .2s}
@@ -574,7 +575,7 @@ main.grid{margin-top:14px}
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
-const APP_VERSION = "4.8.0";
+const APP_VERSION = "4.9.0";
 const IMG_BASE = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
 const MEDIA = {
   bench: { dbId: "Barbell_Bench_Press_-_Medium_Grip", tip: "Sırtın bankta düz, ayaklar yerde sabit. Bar göğüs hizasına iner, dirsekler tam kilitlenmeden yukarı it." },
@@ -2154,25 +2155,50 @@ const UI_COACH_ICON = `<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 
 function fmtN(n, digits) { return Number(n || 0).toLocaleString("tr-TR", { maximumFractionDigits: digits ?? 0 }); }
 function dayShort(d) { return new Date(d + "T00:00:00").toLocaleDateString("tr-TR", { weekday: "short" }).slice(0, 2); }
 function lastNDates(n, endDate) { const out = []; for (let i = n - 1; i >= 0; i--) out.push(addDays(endDate, -i)); return out; }
+const UI_GRAD = {
+  "var(--pink)":   ["#D92B2B", "#FF7A45"],
+  "var(--lime)":   ["#0A8A4C", "#3DD08F"],
+  "var(--green)":  ["#0A8A4C", "#3DD08F"],
+  "var(--cyan)":   ["#155FD0", "#4DB5FF"],
+  "var(--blue)":   ["#155FD0", "#4DB5FF"],
+  "var(--purple)": ["#5737CF", "#A891FF"],
+  "var(--orange)": ["#DE6E06", "#FFC24D"],
+  "var(--yellow)": ["#D49400", "#FFD24A"],
+};
+function uiGrad(c) { return UI_GRAD[c] || [c, c]; }
+// Apple tarzı halka: koyu başlayıp açığa geçen konik renk, yuvarlak uçlar.
 function uiRings(rows, size, sw, gap) {
   let r = size / 2 - sw / 2, out = "";
   rows.forEach(x => {
-    const c = 2 * Math.PI * r, f = Math.max(0.001, Math.min(1, (x.pct || 0) / 100)) * c;
-    out += `<circle cx="${size/2}" cy="${size/2}" r="${r}" stroke="${x.c}" stroke-opacity=".2" stroke-width="${sw}"/><circle cx="${size/2}" cy="${size/2}" r="${r}" stroke="${x.c}" stroke-width="${sw}" stroke-dasharray="${f} ${c}" transform="rotate(-90 ${size/2} ${size/2})"/>`;
+    const [a, b] = uiGrad(x.c);
+    const p = Math.max(0, Math.min(100, x.pct || 0)), deg = p * 3.6;
+    const o = r + sw / 2, off = size / 2 - o;
+    const mask = `radial-gradient(farthest-side,transparent calc(100% - ${sw}px),#000 calc(100% - ${sw - .5}px))`;
+    const box = `left:${off}px;top:${off}px;width:${2 * o}px;height:${2 * o}px;-webkit-mask:${mask};mask:${mask}`;
+    out += `<i style="${box};background:${b};opacity:.16"></i>`;
+    if (p > 0) out += `<i style="${box};background:conic-gradient(${a} 0deg,${b} ${deg}deg,transparent ${deg}deg)"></i>`;
+    const dot = (ang, col, sh) => {
+      const rad = (ang - 90) * Math.PI / 180, cx = size / 2 + r * Math.cos(rad), cy = size / 2 + r * Math.sin(rad);
+      return `<b style="left:${cx - sw / 2}px;top:${cy - sw / 2}px;width:${sw}px;height:${sw}px;background:${col}${sh ? ";box-shadow:0 0 4px rgba(0,0,0,.18)" : ""}"></b>`;
+    };
+    out += dot(0, a, false);
+    if (p > 0) out += dot(deg, b, p > 4);
     r -= sw + gap;
   });
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${out}</svg>`;
+  return `<div class="ringbox" style="width:${size}px;height:${size}px" aria-hidden="true">${out}</div>`;
 }
 function uiLeg(rows) {
   return `<div class="leg">${rows.map(x => `<div><div class="l">${x.l}</div><div class="v num" style="color:${x.c}">${x.v}<small> ${x.u}</small></div></div>`).join("")}</div>`;
 }
 function uiHours(arr, color) {
   const m = Math.max(...arr) || 1;
-  return `<div class="hours">${arr.map(v => `<i style="height:${v ? Math.max(8, v / m * 100) : 0}%;background:${color}"></i>`).join("")}</div><div class="axis num"><span>00</span><span>06</span><span>12</span><span>18</span></div>`;
+  const [ga, gb] = uiGrad(color);
+  return `<div class="hours">${arr.map(v => `<i style="height:${v ? Math.max(8, v / m * 100) : 0}%;background:linear-gradient(0deg,${ga},${gb})"></i>`).join("")}</div><div class="axis num"><span>00</span><span>06</span><span>12</span><span>18</span></div>`;
 }
 function uiDays(vals, color, labels, hi) {
   const m = Math.max(...vals) || 1;
-  return `<div class="days">${vals.map((v, i) => `<i style="height:${v / m * 100}%;background:${color};opacity:${i === hi ? 1 : .55}"></i>`).join("")}</div><div class="dlab">${labels.map((d, i) => `<span style="${i === hi ? `color:${color};font-weight:700` : ""}">${d}</span>`).join("")}</div>`;
+  const [ga, gb] = uiGrad(color);
+  return `<div class="days">${vals.map((v, i) => `<i style="height:${v / m * 100}%;background:${i === hi ? `linear-gradient(0deg,${ga},${gb})` : `color-mix(in srgb,${gb} 30%,#fff)`}"></i>`).join("")}</div><div class="dlab">${labels.map((d, i) => `<span style="${i === hi ? `color:${color};font-weight:700` : ""}">${d}</span>`).join("")}</div>`;
 }
 function bmiLabel(b) { return b < 18.5 ? "Zayıf" : b < 25 ? "Normal" : b < 30 ? "Fazla kilolu" : "Obez"; }
 function estimateMinutes(exercises) {
@@ -2481,7 +2507,7 @@ function renderHome(entry, targets, streak) {
 
   return `
     <section class="tile wide"><div class="th"><h2>${isToday ? "Günlük Halkalar" : "O Günün Halkaları"}</h2></div>
-      <div class="ringrow">${uiRings(rings, 150, 20, 3)}${uiLeg(rings)}</div>
+      <div class="ringrow">${uiRings(rings, 124, 15, 3)}${uiLeg(rings)}</div>
     </section>
 
     <section class="tile"><div class="th"><h2>Su</h2></div><div class="cap">${isToday ? "Bugün" : "O gün"}</div>
@@ -2719,13 +2745,13 @@ function renderNutrition(entry, targets) {
   const macro = (name, color, val, target) => `
     <section class="tile"><div class="th"><h2>${name}</h2></div><div class="cap">${dayWord}</div>
       <div class="mid num" style="color:${color}">${val}<small> / ${target} g</small></div>
-      <div class="gauge" style="background:color-mix(in srgb,${color} 20%,transparent)"><span style="width:${Math.min(100, target ? val / target * 100 : 0)}%;background:${color}"></span></div>
+      <div class="gauge" style="background:color-mix(in srgb,${uiGrad(color)[1]} 16%,transparent)"><span style="width:${Math.min(100, target ? val / target * 100 : 0)}%;background:linear-gradient(90deg,${uiGrad(color)[0]},${uiGrad(color)[1]})"></span></div>
     </section>`;
   const SLOT_EMOJI = ["🍳", "🥙", "🥣", "🐟", "🍽️"];
 
   return `
     <section class="tile wide"><div class="th"><h2>Günlük Hedef</h2></div>
-      <div class="ringrow">${uiRings([{ c: "var(--pink)", pct: kcal / targets.calorieTarget * 100 }], 130, 30, 0)}
+      <div class="ringrow">${uiRings([{ c: "var(--pink)", pct: kcal / targets.calorieTarget * 100 }], 108, 22, 0)}
         <div class="leg">
           <div><div class="l">Yenilen</div><div class="v num" style="color:var(--pink)">${fmtN(kcal)}/${fmtN(targets.calorieTarget)}<small> kcal</small></div></div>
           <div><div class="l">${left >= 0 ? "Kalan" : "Aşılan"}</div><div class="v num" ${left < 0 ? `style="color:var(--red)"` : ""}>${fmtN(Math.abs(left))}<small> kcal</small></div></div>
@@ -3176,7 +3202,7 @@ function renderTraining(entry, phase, weeksRemaining) {
       ${dayInfo.sub ? `<div class="sub">${esc(dayInfo.sub)}</div>` : ""}
       ${focusPickerOpen ? `<div class="sub" style="margin-top:10px">${activeDate === today ? "Bugün" : "O gün"} ne çalışmak istiyorsun? Sonraki günler buna göre kayar.</div>
       <div class="chips">${FOCUS_OPTIONS.filter(o => phase === "adaptation" || !o.adaptation).map(o => `<button data-focus="${o.type}" aria-pressed="${entry.dayType === o.type}">${o.label}</button>`).join("")}${entry.focusType ? `<button data-focus="">Otomatik</button>` : ""}</div>` : ""}
-      <div class="ringrow">${uiRings([{ c: allEx.length ? "var(--orange)" : "var(--purple)", pct: allEx.length ? doneAll / allEx.length * 100 : 100 }], 120, 26, 0)}
+      <div class="ringrow">${uiRings([{ c: allEx.length ? "var(--orange)" : "var(--purple)", pct: allEx.length ? doneAll / allEx.length * 100 : 100 }], 104, 20, 0)}
         <div class="leg">${allEx.length
           ? `<div><div class="l">Tamamlanan</div><div class="v num" style="color:var(--orange)">${doneAll}/${allEx.length}<small> hareket</small></div></div>
              <div><div class="l">Tahmini süre</div><div class="v num">${estimateMinutes(allEx)}<small> dk</small></div></div>`
