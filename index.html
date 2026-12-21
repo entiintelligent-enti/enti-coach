@@ -575,7 +575,7 @@ main.grid{margin-top:8px}
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
-const APP_VERSION = "4.9.0";
+const APP_VERSION = "4.11.0";
 const IMG_BASE = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
 const MEDIA = {
   bench: { dbId: "Barbell_Bench_Press_-_Medium_Grip", tip: "Sırtın bankta düz, ayaklar yerde sabit. Bar göğüs hizasına iner, dirsekler tam kilitlenmeden yukarı it." },
@@ -892,6 +892,55 @@ function libByGroup(key) {
     .sort((a, b) => g.regions.indexOf(a.r) - g.regions.indexOf(b.r));
 }
 const LIB_CATALOG_TEXT = LIB_RAW.map(([id, n, r]) => `${id} = ${n} [${REGIONS[r]}]`).join("\n");
+// AI'ya giden kısa katalog: bölgeye göre gruplu, sadece id'ler (id'ler zaten İngilizce
+// hareket adı). Eski tam katalog ~10.000 karakterdi; bu hem kısa hem de sadece
+// bugünün odağındaki bölgeleri içeriyor → istek başına çok daha az token.
+const REGION_FAMILIES = [
+  ["gogus_orta", "gogus_ust", "gogus_alt", "gogus_ic"],
+  ["omuz_on", "omuz_yan", "omuz_arka", "trapez"],
+  ["tri_dis", "tri_uzun", "tri_ic", "tri_genel"],
+  ["lat_genis", "lat_alt", "sirt_orta", "bel"],
+  ["bic_uzun", "bic_kisa", "bic_genel", "brachialis"],
+  ["quad", "quad_dis", "quad_ic", "hamstring", "kalca", "kalca_yan", "ic_bacak", "baldir_gastro", "baldir_soleus"],
+  ["karin_ust", "karin_alt", "oblik", "core"],
+];
+function compactCatalog(regionKeys) {
+  const keys = regionKeys ? Object.keys(REGIONS).filter(k => regionKeys.includes(k)) : Object.keys(REGIONS);
+  return keys.map(r => {
+    const ids = LIB_RAW.filter(x => x[2] === r).map(x => x[0]);
+    return ids.length ? `${REGIONS[r]}: ${ids.join(", ")}` : "";
+  }).filter(Boolean).join("\n");
+}
+// Verilen hareketlerin bölgelerini aile bazında genişletir (göğüs → tüm göğüs alt bölgeleri) + her zaman karın/core.
+function focusRegionKeys(exercises) {
+  const labelToKey = {};
+  Object.entries(REGIONS).forEach(([k, v]) => { labelToKey[v] = k; });
+  const hit = new Set(["karin_ust", "karin_alt", "oblik", "core"]);
+  (exercises || []).forEach(ex => {
+    const id = libIdForExercise(ex);
+    const k = id ? LIB[id].r : labelToKey[ex.region];
+    const fam = REGION_FAMILIES.find(f => f.includes(k));
+    if (fam) fam.forEach(x => hit.add(x));
+  });
+  return [...hit];
+}
+// AI bazen günün odağı dışında hareket döndürebiliyor (örn. bacak gününde göğüs).
+// Odağa uymayanları at; ana hareket azaldıysa programın kendi hareketleriyle tamamla.
+const CORE_REGIONS = ["karin_ust", "karin_alt", "oblik", "core"];
+function enforceFocus(exercises, baseExercises, keepIds) {
+  const allowed = focusRegionKeys(baseExercises);
+  const regionOf = (ex) => { const id = libIdForExercise(ex); return id ? LIB[id].r : null; };
+  const kept = exercises.filter(ex => (keepIds && keepIds.has(ex.id)) || allowed.includes(regionOf(ex)));
+  const dropped = exercises.length - kept.length;
+  const mainCount = () => kept.filter(ex => !CORE_REGIONS.includes(regionOf(ex))).length;
+  for (const b of baseExercises) {
+    if (mainCount() >= 4) break;
+    if (CORE_REGIONS.includes(regionOf(b))) continue;
+    if (kept.some(k => exKey(k.name) === exKey(b.name))) continue;
+    kept.push({ ...b });
+  }
+  return { exercises: kept, dropped };
+}
 
 // ---------------------------------------------------------------------------
 // Rotating program (v3). Each slot is a movement pattern with several
@@ -1689,14 +1738,28 @@ function retryDelayMs(data) {
   return Number.isFinite(secs) && secs > 0 ? secs * 1000 : 0;
 }
 
-async function callGeminiOnce(model, key, systemPrompt, contents, maxTokens) {
+// Yeni Flash modelleri cevap vermeden önce "düşünüyor" ve bu düşünme token'ları hem
+// maxOutputTokens'tan hem de ücretsiz kotadan yiyor (varsayılan seviye orta/yüksek).
+// Antrenman planı gibi işler için derin düşünmeye gerek yok → en düşük seviye.
+const noThinkingConfig = new Set(); // bu ayarı kabul etmeyen modeller (400 verirse)
+function thinkingConfigFor(model) {
+  if (noThinkingConfig.has(model)) return null;
+  if (/gemini-2\.0|gemini-1\./.test(model)) return null;           // düşünmeyen eski modeller
+  if (/gemini-2\.5/.test(model)) return { thinkingBudget: 0 };     // 2.5 flash / flash-lite: kapat
+  return { thinkingLevel: "low" };                                 // 3.x ve -latest takma adları
+}
+async function callGeminiOnce(model, key, systemPrompt, contents, maxTokens, opts) {
+  const generationConfig = { maxOutputTokens: maxTokens || 3000 };
+  const thinking = thinkingConfigFor(model);
+  if (thinking) generationConfig.thinkingConfig = thinking;
+  if (opts && opts.json) generationConfig.responseMimeType = "application/json";
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents,
-      generationConfig: { maxOutputTokens: maxTokens || 3000 },
+      generationConfig,
     }),
   });
   const data = await response.json().catch(() => ({}));
@@ -1709,6 +1772,8 @@ async function callGeminiOnce(model, key, systemPrompt, contents, maxTokens) {
     err.retryAfter = retryDelayMs(data);
     // Model adı yok / bu key'e kapalı → hata değil, sıradaki modele geç.
     err.modelMissing = response.status === 404 || (response.status === 400 && /not found|not supported|is not available|unknown model/i.test(apiMsg));
+    // Model düşünme ayarını tanımıyorsa: ayarsız tekrar dene.
+    if (thinking && response.status === 400 && /thinking/i.test(apiMsg)) { noThinkingConfig.add(model); err.modelMissing = false; err.retryThinking = true; }
     throw err;
   }
   const cand = (data.candidates || [])[0];
@@ -1729,7 +1794,7 @@ async function callGeminiOnce(model, key, systemPrompt, contents, maxTokens) {
   return text;
 }
 
-async function callGemini(systemPrompt, contents, maxTokens) {
+async function callGemini(systemPrompt, contents, maxTokens, opts) {
   const key = getGeminiKey();
   if (!key) throw new Error("NO_KEY");
   geminiStatusNote = "";
@@ -1754,11 +1819,12 @@ async function callGemini(systemPrompt, contents, maxTokens) {
     let tokens = maxTokens || 3000;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const out = await callGeminiOnce(model, key, systemPrompt, contents, tokens);
+        const out = await callGeminiOnce(model, key, systemPrompt, contents, tokens, opts);
         geminiStatusNote = "";
         return out;
       } catch (e) {
         lastErr = e;
+        if (e.retryThinking && attempt === 0) continue;
         if (e.modelMissing) { modelCooldownUntil[model] = Date.now() + 24 * 3600 * 1000; forgetGeminiModels(); break; }
         anyModelWorked = true;
         // Geçersiz key / engellenen istek kendi kendine düzelmez.
@@ -1797,6 +1863,186 @@ function toGeminiContents(historyMsgs, newUserText) {
   contents.push({ role: "user", parts: [{ text: newUserText }] });
   return contents;
 }
+// ---- Local food table: instant macros from grams, no AI call ----
+// Values per 100 g (cooked/ready-to-eat as usually eaten). Approximate, from USDA / Türkomp-style home recipes.
+// a: aliases (lowercase, Turkish letters folded: ç→c ğ→g ı→i ö→o ş→s ü→u). pc: grams per adet/tane. sl: grams per dilim. bowl: grams per kase/porsiyon.
+const FOOD_DB = [
+  { n: "Bulgur pilavı (zeytinyağlı, salçalı)", a: ["bulgur pilavi", "bulgur pilav", "bulgur"], k: 150, p: 3.8, c: 24, f: 5, bowl: 200 },
+  { n: "Haşlanmış bulgur (yağsız)", a: ["haslanmis bulgur", "yagsiz bulgur", "sade bulgur"], k: 83, p: 3.1, c: 18.6, f: 0.2, bowl: 180 },
+  { n: "Pirinç pilavı", a: ["pirinc pilavi", "pirinc pilav", "pilav"], k: 165, p: 3, c: 29, f: 4, bowl: 200 },
+  { n: "Haşlanmış pirinç (yağsız)", a: ["haslanmis pirinc", "sade pirinc", "yagsiz pirinc", "pirinc"], k: 130, p: 2.7, c: 28, f: 0.3, bowl: 180 },
+  { n: "Esmer pirinç", a: ["esmer pirinc"], k: 123, p: 2.7, c: 25.6, f: 1, bowl: 180 },
+  { n: "Kinoa", a: ["kinoa"], k: 120, p: 4.4, c: 21, f: 1.9, bowl: 180 },
+  { n: "Makarna (haşlanmış)", a: ["makarna", "spagetti", "eriste"], k: 158, p: 5.8, c: 31, f: 0.9, bowl: 200 },
+  { n: "Tavuk göğsü (haşlanmış)", a: ["haslanmis tavuk", "tavuk gog", "tavuk fileto", "tavuk"], k: 150, p: 30, c: 0, f: 3, bowl: 150 },
+  { n: "Tavuk göğsü (ızgara/fırın)", a: ["izgara tavuk", "firin tavuk", "firinda tavuk", "tavuk gogsu izgara", "tavuk gogus izgara", "tavuk izgara", "tavuk sis"], k: 165, p: 31, c: 0, f: 3.6, bowl: 150 },
+  { n: "Tavuk but (derisiz)", a: ["tavuk but", "tavuk baget", "tavuk pirzola", "tavuk kalca"], k: 180, p: 25, c: 0, f: 8.5, bowl: 150 },
+  { n: "Tavuk sote", a: ["tavuk sote"], k: 150, p: 20, c: 4, f: 6, bowl: 200 },
+  { n: "Hindi göğsü", a: ["hindi"], k: 135, p: 30, c: 0, f: 1, bowl: 150 },
+  { n: "Dana kıyma (pişmiş)", a: ["kiyma"], k: 250, p: 26, c: 0, f: 16, bowl: 150 },
+  { n: "Izgara köfte", a: ["kofte"], k: 230, p: 19, c: 5, f: 15, pc: 30, bowl: 150 },
+  { n: "Dana et / biftek (ızgara)", a: ["biftek", "bonfile", "antrikot", "dana et", "kirmizi et", "et sote", "dana"], k: 200, p: 29, c: 0, f: 9, bowl: 150 },
+  { n: "Ton balığı (suyu süzülmüş)", a: ["ton baligi", "ton"], k: 116, p: 26, c: 0, f: 1, pc: 75, bowl: 75 },
+  { n: "Somon (fırın)", a: ["somon"], k: 206, p: 22, c: 0, f: 12, bowl: 150 },
+  { n: "Levrek / çipura (ızgara)", a: ["levrek", "cipura", "balik"], k: 125, p: 23, c: 0, f: 3.5, bowl: 200 },
+  { n: "Yumurta (haşlanmış)", a: ["yumurta"], k: 155, p: 12.6, c: 1.1, f: 10.6, pc: 50 },
+  { n: "Yumurta beyazı", a: ["yumurta aki", "yumurta beyazi"], k: 52, p: 11, c: 0.7, f: 0.2, pc: 33 },
+  { n: "Menemen", a: ["menemen"], k: 100, p: 6, c: 4, f: 7, bowl: 200 },
+  { n: "Kırmızı mercimek (haşlanmış)", a: ["haslanmis mercimek", "mercimek"], k: 116, p: 9, c: 20, f: 0.4, bowl: 180 },
+  { n: "Mercimek çorbası", a: ["mercimek corba", "corba"], k: 65, p: 3.5, c: 9, f: 1.8, bowl: 250 },
+  { n: "Kuru fasulye", a: ["kuru fasulye", "fasulye"], k: 100, p: 5.5, c: 13, f: 3, bowl: 250 },
+  { n: "Nohut yemeği", a: ["nohut yemegi"], k: 120, p: 6, c: 15, f: 4, bowl: 250 },
+  { n: "Haşlanmış nohut", a: ["nohut"], k: 164, p: 8.9, c: 27, f: 2.6, bowl: 150 },
+  { n: "Zeytinyağlı sebze yemeği", a: ["sebze yemegi", "zeytinyagli", "taze fasulye", "ispanak", "kabak yemegi", "bamya", "pirasa"], k: 80, p: 2, c: 7, f: 5, bowl: 250 },
+  { n: "Haşlanmış patates", a: ["haslanmis patates", "patates"], k: 87, p: 1.9, c: 20, f: 0.1, pc: 170 },
+  { n: "Patates kızartması", a: ["patates kizartmasi", "kizarmis patates", "cips patates"], k: 312, p: 3.4, c: 41, f: 15 },
+  { n: "Tatlı patates (fırın)", a: ["tatli patates"], k: 90, p: 2, c: 21, f: 0.2, pc: 150 },
+  { n: "Brokoli (haşlanmış)", a: ["brokoli"], k: 35, p: 2.4, c: 7, f: 0.4, bowl: 150 },
+  { n: "Yeşil salata (yağsız)", a: ["yesil salata", "yagsiz salata", "marul", "roka"], k: 20, p: 1.2, c: 3.5, f: 0.2, bowl: 150 },
+  { n: "Salata (zeytinyağlı)", a: ["coban salata", "salata"], k: 65, p: 1, c: 4, f: 5, bowl: 200 },
+  { n: "Domates", a: ["domates"], k: 18, p: 0.9, c: 3.9, f: 0.2, pc: 120 },
+  { n: "Salatalık", a: ["salatalik", "hiyar"], k: 15, p: 0.7, c: 3.6, f: 0.1, pc: 150 },
+  { n: "Cacık", a: ["cacik"], k: 40, p: 2, c: 3, f: 2, bowl: 200 },
+  { n: "Yoğurt (tam yağlı)", a: ["yogurt"], k: 61, p: 3.5, c: 4.7, f: 3.3, bowl: 200 },
+  { n: "Yoğurt (light)", a: ["light yogurt", "yagsiz yogurt", "az yagli yogurt"], k: 42, p: 4, c: 5, f: 0.8, bowl: 200 },
+  { n: "Süzme yoğurt", a: ["suzme yogurt", "yunan yogurt", "greek yogurt"], k: 97, p: 9, c: 4, f: 5, bowl: 150 },
+  { n: "Süzme yoğurt (light)", a: ["light suzme", "yagsiz suzme"], k: 59, p: 10, c: 3.6, f: 0.4, bowl: 150 },
+  { n: "Ayran", a: ["ayran"], k: 35, p: 1.7, c: 2.5, f: 1.9, pc: 200, bowl: 200 },
+  { n: "Süt (tam yağlı)", a: ["sut"], k: 61, p: 3.2, c: 4.8, f: 3.3, bowl: 200 },
+  { n: "Süt (yarım yağlı)", a: ["yarim yagli sut", "light sut", "az yagli sut"], k: 46, p: 3.3, c: 4.8, f: 1.5, bowl: 200 },
+  { n: "Beyaz peynir", a: ["beyaz peynir", "peynir"], k: 264, p: 17, c: 1.5, f: 21, sl: 30 },
+  { n: "Beyaz peynir (light)", a: ["light peynir", "yagsiz peynir", "az yagli peynir"], k: 180, p: 18, c: 2, f: 11, sl: 30 },
+  { n: "Kaşar peyniri", a: ["kasar"], k: 360, p: 26, c: 1, f: 28, sl: 20 },
+  { n: "Lor peyniri", a: ["lor"], k: 98, p: 12, c: 3.5, f: 4, bowl: 100 },
+  { n: "Zeytin", a: ["zeytin"], k: 145, p: 1, c: 4, f: 15, pc: 4 },
+  { n: "Beyaz ekmek", a: ["beyaz ekmek", "ekmek"], k: 265, p: 9, c: 49, f: 3.2, sl: 30 },
+  { n: "Tam buğday ekmeği", a: ["tam bugday", "tam tahil", "kepekli ekmek", "cavdar ekmegi"], k: 247, p: 13, c: 41, f: 3.4, sl: 30 },
+  { n: "Lavaş", a: ["lavas", "tortilla", "durum"], k: 275, p: 9, c: 55, f: 2, pc: 60 },
+  { n: "Simit", a: ["simit"], k: 300, p: 10, c: 56, f: 4, pc: 110 },
+  { n: "Yulaf ezmesi", a: ["yulaf"], k: 389, p: 16.9, c: 66, f: 6.9, bowl: 50 },
+  { n: "Muz", a: ["muz"], k: 89, p: 1.1, c: 23, f: 0.3, pc: 120 },
+  { n: "Elma", a: ["elma"], k: 52, p: 0.3, c: 14, f: 0.2, pc: 180 },
+  { n: "Portakal", a: ["portakal"], k: 47, p: 0.9, c: 12, f: 0.1, pc: 150 },
+  { n: "Mandalina", a: ["mandalina"], k: 53, p: 0.8, c: 13, f: 0.3, pc: 80 },
+  { n: "Badem", a: ["badem"], k: 579, p: 21, c: 22, f: 50, pc: 1.2 },
+  { n: "Ceviz", a: ["ceviz"], k: 654, p: 15, c: 14, f: 65, pc: 5 },
+  { n: "Fındık", a: ["findik"], k: 628, p: 15, c: 17, f: 61, pc: 1.5 },
+  { n: "Fıstık ezmesi", a: ["fistik ezmesi"], k: 588, p: 25, c: 20, f: 50 },
+  { n: "Zeytinyağı", a: ["zeytinyagi", "zeytin yagi", "sivi yag", "aycicek yagi"], k: 884, p: 0, c: 0, f: 100 },
+  { n: "Tereyağı", a: ["tereyagi"], k: 717, p: 0.9, c: 0.1, f: 81 },
+  { n: "Bal", a: ["bal"], k: 304, p: 0.3, c: 82, f: 0 },
+  { n: "Protein tozu (whey)", a: ["whey", "protein tozu", "protein shake", "protein"], k: 400, p: 80, c: 8, f: 6, pc: 30 },
+];
+function foldTr(s) {
+  return String(s || "").toLocaleLowerCase("tr").replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ş/g, "s").replace(/ü/g, "u").replace(/â/g, "a").replace(/î/g, "i");
+}
+const FOOD_ALIAS_INDEX = FOOD_DB.flatMap(food => food.a.map(alias => ({ alias, food }))).sort((x, y) => y.alias.length - x.alias.length);
+function findFood(text) {
+  const t = " " + text + " ";
+  for (const { alias, food } of FOOD_ALIAS_INDEX) {
+    // alias must start at a word boundary (so "bal" doesn't hit "balik"); "bal" itself must be a whole word
+    const re = new RegExp("[^a-z]" + alias.replace(/ /g, "\\s+") + (alias.length <= 4 ? "(?![a-z])" : ""));
+    if (re.test(t)) return food;
+  }
+  // typo tolerance: "bugur", "tavugu", "yumurrta" → closest single-word name (1 letter off)
+  const words = text.split(/[^a-z]+/).filter(w => w.length >= 4);
+  for (const { alias, food } of FOOD_ALIAS_INDEX) {
+    if (alias.includes(" ") || alias.length < 4) continue;
+    for (const w of words) {
+      if (editDist1(w, alias) || editDist1(w.slice(0, alias.length), alias) || editDist1(w.slice(0, alias.length - 1), alias) || editDist1(w.slice(0, alias.length + 1), alias)) return food;
+    }
+  }
+  return null;
+}
+function editDist1(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1 || a.length < 3) return false;
+  let i = 0, j = 0, diff = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++diff > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return diff + (a.length - i) + (b.length - j) <= 1;
+}
+const WORD_NUMS = { "yarim": 0.5, "bucuk": 0.5, "bir": 1, "iki": 2, "uc": 3, "dort": 4, "bes": 5, "alti": 6, "yedi": 7, "sekiz": 8, "dokuz": 9, "on": 10 };
+// Parses one item like "150 gr bulgur pilavı", "tavuk göğsü 150g", "2 yumurta", "1 dilim ekmek", "1 yemek kaşığı zeytinyağı".
+// Returns { food, grams } or null when the food isn't known or there's no amount.
+function parseFoodItem(raw) {
+  let t = foldTr(raw).replace(/(\d),(\d)/g, "$1.$2").replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  const food = findFood(t);
+  if (!food) return null;
+  let qty = null, unit = "";
+  const m = t.match(/(\d+(?:\.\d+)?)\s*(kg|kilo|gram|gr|g|ml|lt|litre|adet|tane|dilim|yemek kasigi|yk|tatli kasigi|tk|cay kasigi|olcek|kase|kase|tabak|porsiyon|bardak|avuc|kutu)?(?![a-z])/);
+  if (m) { qty = Number(m[1]); unit = m[2] || ""; }
+  else {
+    const w = t.match(/(?:^|\s)(yarim|bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on)(?:\s+(bucuk))?\s*(adet|tane|dilim|yemek kasigi|tatli kasigi|cay kasigi|olcek|kase|tabak|porsiyon|bardak|avuc|kutu)?(?![a-z])/);
+    if (w) { qty = WORD_NUMS[w[1]] + (w[2] ? 0.5 : 0); unit = w[3] || ""; }
+  }
+  if (qty == null || !(qty > 0)) return null;
+  let grams;
+  switch (unit) {
+    case "kg": case "kilo": case "lt": case "litre": grams = qty * 1000; break;
+    case "gram": case "gr": case "g": case "ml": grams = qty; break;
+    case "dilim": grams = qty * (food.sl || food.pc || 30); break;
+    case "yemek kasigi": case "yk": grams = qty * 13; break;
+    case "tatli kasigi": case "tk": grams = qty * 6; break;
+    case "cay kasigi": grams = qty * 3; break;
+    case "olcek": grams = qty * 30; break;
+    case "bardak": grams = qty * 200; break;
+    case "avuc": grams = qty * 25; break;
+    case "kutu": grams = qty * (food.pc || 150); break;
+    case "kase": case "tabak": case "porsiyon": grams = qty * (food.bowl || 200); break;
+    case "adet": case "tane": grams = qty * (food.pc || food.sl || food.bowl || 100); break;
+    default:
+      // bare number: big numbers are grams ("150 tavuk"), small ones are pieces ("2 yumurta")
+      if (qty >= 20) grams = qty;
+      else if (food.pc || food.sl || food.bowl) grams = qty * (food.pc || food.sl || food.bowl);
+      else return null;
+  }
+  return { food, grams };
+}
+const QTY_START = "(?:\\d|yarım|yarim|bir|iki|üç|uc|dört|dort|beş|bes|altı|alti|yedi|sekiz|dokuz|on)(?![a-zçğıöşü])";
+function splitMealText(text) {
+  const chunks = String(text || "").split(/[,;+\n]|\s+ve\s+|\s+ile\s+|\s+yanında\s+/i).map(s => s.trim()).filter(Boolean);
+  const out = [];
+  chunks.forEach(ch => {
+    // "150 gr bulgur pilavı 150 gr tavuk göğsü" → two items even without a comma
+    const startsWithQty = new RegExp("^" + QTY_START, "i").test(ch);
+    const parts = startsWithQty
+      ? ch.split(new RegExp("\\s+(?=" + QTY_START + ")", "i"))
+      : ch.split(/(?<=\d\s*(?:kg|gram|gr|g|ml|adet|tane|dilim))\s+(?=[a-zçğıöşü])/i);
+    // re-glue "bir buçuk" / "1 yemek kaşığı" style pieces that lost their food word
+    parts.forEach(pt => { if (out.length && startsWithQty && !/[a-zçğıöşü]{3,}/i.test(pt.replace(/^\S+\s*/, "").replace(/^(buçuk|bucuk)\b/i, ""))) out[out.length - 1] += " " + pt; else if (out.length && startsWithQty && /^(yarım|yarim|bir|iki|üç|dört|beş)\s+(buçuk|bucuk)?\s*$/i.test(out[out.length - 1])) out[out.length - 1] += " " + pt; else out.push(pt); });
+  });
+  return out.map(s => s.trim()).filter(Boolean);
+}
+// Instant local calculation. Returns null unless every item in the text is understood.
+function calcMealLocally(text) {
+  const parts = splitMealText(text);
+  if (!parts.length) return null;
+  const items = [];
+  for (const part of parts) {
+    const it = parseFoodItem(part);
+    if (!it) return null;
+    items.push(it);
+  }
+  const tot = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  items.forEach(({ food, grams }) => { const r = grams / 100; tot.kcal += food.k * r; tot.protein += food.p * r; tot.carbs += food.c * r; tot.fat += food.f * r; });
+  const breakdown = items.map(({ food, grams }) => `${Math.round(grams)}g ${food.n.toLocaleLowerCase("tr")} (${Math.round(food.k * grams / 100)} kcal, ${Math.round(food.p * grams / 100)}g P)`).join(", ");
+  return { breakdown, kcal: Math.round(tot.kcal), protein: Math.round(tot.protein * 10) / 10, carbs: Math.round(tot.carbs * 10) / 10, fat: Math.round(tot.fat * 10) / 10, local: true };
+}
+function localMealAdvice(result, targets, priorTotals) {
+  const kcalLeft = Math.round(targets.calorieTarget - priorTotals.kcal - result.kcal);
+  const protLeft = Math.round(targets.proteinG - priorTotals.protein - result.protein);
+  const fatLeft = Math.round(targets.fatG - (priorTotals.fat || 0) - result.fat);
+  const a = [];
+  a.push(kcalLeft >= 0 ? `Bugün ${kcalLeft} kcal hakkın kaldı.` : `Günlük kaloriyi ${-kcalLeft} kcal aştın, kalan öğünleri hafif tut.`);
+  a.push(protLeft > 0 ? `Proteinde ${protLeft} g eksiğin var.` : "Protein hedefini tamamladın.");
+  if (fatLeft < 0) a.push(`Yağ limitini ${-fatLeft} g aştın.`);
+  return a.join(" ");
+}
 async function analyzeMealAndAdvise(description, profile, targets, dayCtx, priorTotals) {
   const remainingKcal = Math.max(0, targets.calorieTarget - priorTotals.kcal);
   const remainingProtein = Math.max(0, targets.proteinG - priorTotals.protein);
@@ -1808,7 +2054,7 @@ GÜNLÜK HEDEF: ${targets.calorieTarget} kcal, ${targets.proteinG}g protein. BU 
 YAĞ: günlük limit ${targets.fatG}g, bu öğünden önce ${Math.round(priorTotals.fat || 0)}g alındı, ${remainingFat >= 0 ? `${remainingFat}g kaldı` : `limit ${-remainingFat}g AŞILMIŞ`}. Yağ tahminini dikkatli yap (pişirme yağı, tereyağı, peynir, kıyma yağı dahil). Bu öğünle limit aşılıyorsa tavsiyede açıkça söyle.
 BUGÜNÜN ANTRENMANI: ${dayCtx.dayLabel}${dayCtx.totalEx > 0 ? ` (${dayCtx.doneEx}/${dayCtx.totalEx} tamamlandı)` : " (dinlenme günü)"}.
 SADECE şu JSON formatında yanıt ver, başka hiçbir şey ekleme, markdown fence kullanma: {"breakdown": "öğünün gramajlı dökümü, örn. '180g pilav, 150g tavuk göğsü, 100g salata'", "kcal": sayı, "protein": sayı, "carbs": sayı, "fat": sayı, "advice": "2-3 cümlelik Türkçe tavsiye"}`;
-  const raw = await callGemini(systemPrompt, [{ role: "user", parts: [{ text: description }] }]);
+  const raw = await callGemini(systemPrompt, [{ role: "user", parts: [{ text: description }] }], 800, { json: true });
   const clean = extractJson(raw);
   const parsed = JSON.parse(clean);
   return { breakdown: String(parsed.breakdown||""), kcal: Number(parsed.kcal)||0, protein: Number(parsed.protein)||0, carbs: Number(parsed.carbs)||0, fat: Number(parsed.fat)||0, advice: String(parsed.advice||"") };
@@ -1825,7 +2071,7 @@ KULLANICI: ${profile.gender === "kadin" ? "Kadın" : "Erkek"}, ${profile.age} ya
 GÜNLÜK HEDEF: ${targets.calorieTarget} kcal, ${targets.proteinG}g protein. BUGÜN ŞU ANA KADAR ALINAN: ${Math.round(priorTotals.kcal)} kcal, ${Math.round(priorTotals.protein)}g protein. KALAN BÜTÇE: ${Math.round(remainingKcal)} kcal, ${Math.round(remainingProtein)}g protein.
 SADECE şu JSON formatında yanıt ver, başka hiçbir şey ekleme, markdown fence kullanma:
 {"title": "yemek adı", "ingredients": [{"name": "malzeme", "amount": sayı, "unit": "g|ml|adet"}], "steps": [{"title": "kısa başlık", "content": "talimat cümlesi", "timer_seconds": sayı_veya_null}], "macros": {"kcal": sayı, "protein": sayı, "carbs": sayı, "fat": sayı}, "cooked_yield_g": sayı_veya_null, "per_100g": {"kcal": sayı, "protein": sayı, "carbs": sayı, "fat": sayı}_veya_null}`;
-  const raw = await callGemini(systemPrompt, [{ role: "user", parts: [{ text: dishName }] }], 2000);
+  const raw = await callGemini(systemPrompt, [{ role: "user", parts: [{ text: dishName }] }], 2000, { json: true });
   const clean = extractJson(raw);
   const parsed = JSON.parse(clean);
   const ingredients = (parsed.ingredients || []).map((ing, i) => ({ id: `cr${i}`, name: String(ing.name||""), amount: Number(ing.amount)||0, unit: ing.unit || "" }));
@@ -1867,11 +2113,12 @@ function buildTrainingHistoryLines(trainingDays, dateStr, days) {
 function buildLastPerformanceLines(entry, dateStr) {
   const info = effectiveDayInfo(entry, entry.dayType, dateStr);
   const names = [...info.exercises.map(e => e.name), ...(entry.customExercises || []).map(e => e.name)];
+  // Sadece kaydı olanlar: "kayıt yok" satırları AI'ya bilgi vermeden token harcıyordu.
   const lines = names.map(n => {
     const last = findLastPerformance(n, dateStr);
-    return last ? `${n}: son ${last.date} → ${formatSets(last.sets)}` : `${n}: kayıt yok`;
-  });
-  return lines.join("\n");
+    return last ? `${n}: ${last.date.slice(5)} → ${formatSets(last.sets)}` : "";
+  }).filter(Boolean);
+  return lines.join("; ");
 }
 
 async function generateTodayWorkout(dayCtx, historyLines, lastPerfLines) {
@@ -1885,45 +2132,40 @@ async function generateTodayWorkout(dayCtx, historyLines, lastPerfLines) {
     ? `${statusInfo.label} (yaklaşık ${profile.breakMonths} aydır ara vermişti)` : statusInfo.label;
   const targets = computeNutritionTargets(profile);
 
-  const systemPrompt = `Sen Enti Coach'sun, deneyimli bir antrenman koçusun. Kullanıcının GERÇEK geçmişine ve bugünkü durumuna göre BUGÜN İÇİN kişiye özel bir antrenman planı oluşturacaksın — sabit bir programı tekrarlama, gerçekten analiz et.
+  const regionKeys = focusRegionKeys(baseInfo.exercises);
+  const recentMoves = cov.text.split("\n").find(l => l.startsWith("SON 14 GÜNDE YAPILAN")) || "";
+  const missingHere = cov.missing.filter(m => regionKeys.some(k => REGIONS[k] === m));
 
-KULLANICI: ${profile.gender === "kadin" ? "Kadın" : "Erkek"}, ${profile.age} yaş, hedefi: ${GOALS[profile.goal]?.label}, ${bodyFatPromptText(profile)}.
-ANTRENMAN GEÇMİŞİ (genel): ${statusLine}.
-BUGÜN (${dayCtx.dateLabel}): program fazı ${dayCtx.phase === "adaptation" ? "adaptasyon (hafif ağırlık, form odaklı)" : "split (normal yoğunluk)"}.
-BUGÜNÜN ODAĞI (KESİN): ${baseInfo.label} — ${focusLabel(focusType)}. ${userChose ? "Kullanıcı bugün bunu çalışmak istediğini KENDİSİ seçti." : "Program, kaçırılan günleri ve dinlenme günlerini hesaba katarak bugüne bunu verdi."}
-YARIN: ${dayTypeLine(addDays(activeDate, 1))}.
-BUGÜNE KADAR ALINAN BESLENME: ${dayCtx.calories != null ? `${dayCtx.calories} kcal` : "henüz girilmedi"}, ${dayCtx.protein != null ? `${dayCtx.protein}g protein` : "henüz girilmedi"}. Günlük hedef: ${targets.calorieTarget} kcal, ${targets.proteinG}g protein.
+  // Kısa ve öz istem: sadece gereken bilgi + bugünün odağındaki hareketler.
+  const systemPrompt = `Sen Enti Coach'sun, Türkçe konuşan deneyimli bir antrenman koçu. Bugün için kişiye özel antrenman planı yaz ve kullanıcıya kısa geri bildirim ver.
 
-SON GÜNLERİN GERÇEK KAYDI (en eski en üstte):
-${historyLines || "Kayıt yok — ilk kullanım."}
+KULLANICI: ${profile.gender === "kadin" ? "Kadın" : "Erkek"}, ${profile.age} yaş, ${profile.weightKg ? profile.weightKg + "kg, " : ""}hedef: ${GOALS[profile.goal]?.label}. ${statusLine}.
+BUGÜN ${dayCtx.dateLabel}: ${dayCtx.phase === "adaptation" ? "adaptasyon fazı (hafif, form odaklı)" : "split fazı"}. ODAK (değiştirme): ${baseInfo.label} — ${focusLabel(focusType)}${userChose ? " (kullanıcı seçti)" : ""}. Yarın: ${dayTypeLine(addDays(activeDate, 1))}.
+BESLENME BUGÜN: ${dayCtx.calories != null ? dayCtx.calories + " kcal" : "girilmedi"} / ${dayCtx.protein != null ? dayCtx.protein + "g protein" : "girilmedi"} (hedef ${targets.calorieTarget} kcal, ${targets.proteinG}g protein).
+SON GÜNLER:
+${historyLines || "Kayıt yok, ilk kullanım."}
+SON AĞIRLIKLAR: ${lastPerfLines || "kayıt yok"}
+${recentMoves}${missingHere.length ? `\nODAKTA 14 GÜNDÜR ÇALIŞILMAYAN: ${missingHere.join(", ")}` : ""}
+ROTASYON ÖNERİSİ: ${baseInfo.exercises.map(e => e.name).join(", ")}
 
-BUGÜNKÜ PLANDAKİ HAREKETLERİN SON PERFORMANSI:
-${lastPerfLines || "Kayıt yok."}
+KURALLAR:
+- 5-7 hareket; hepsi bugünün odağından, en az 1 karın/core.
+- Son 14 günde yapılan varyasyonu tekrarlama (ana ağır hareket kalabilir); tutuş/açı/alet değiştir.
+- Ağırlık kaydı varsa scheme'e hedef ağırlık yaz (örn. "3 × 8-10 @ 62.5kg"), kademeli artır (üst ~2.5kg, alt ~5kg); beslenme düşük ya da 5+ gün ara varsa aynı kal veya azalt. Kayıt yoksa ağırlık yazma.
+- SADECE aşağıdaki listedeki id'leri kullan, aynen yaz.
+- "feedback": kullanıcıya hitaben 2 kısa cümle: son günlerine (düzen, beslenme, ağırlıklar) dair dürüst yorum + bugün neden bu plan.
+HAREKETLER (bölge: id'ler):
+${compactCatalog(regionKeys)}
+SADECE JSON: {"label":"kısa başlık","feedback":"2 cümle","cardio":"kısa not veya null","exercises":[{"id":"listeden id","scheme":"3 × 10-12","tip":"kısa form ipucu"}]}`;
 
-TALİMATLAR:
-- Yukarıdaki geçmişi dikkatle oku: art arda kaç gündür antrenman YAPILMADIĞINI, hangi kas gruplarının son zamanlarda çalışıldığını/çalışılmadığını, bugünkü beslenmenin antrenmana yetip yetmeyeceğini değerlendir.
-- KALDIRILAN AĞIRLIKLARI kullan: bir hareketin son kaydı varsa, "scheme" alanında hedef ağırlığı da yaz (örn. "3 × 8-10 @ 62.5kg") ve kademeli ilerlet — form bozulmadıysa küçük artış (üst vücut ~2.5kg, alt vücut ~5kg), beslenme düşükse veya uzun ara verilmişse aynı kal ya da azalt. Kaydı olmayan harekette ağırlık yazma, sadece set × tekrar ver.
-- Uzun süre ara verilmişse (örn. 5+ gün) daha hafif/toparlanma odaklı bir gün öner, agresif yükleme önerme.
-- Son günlerde belirli bir bölge çalışılmadıysa bugün ona öncelik ver.
-- ÇEŞİTLİLİK ŞART: Kullanıcı aylardır aynı hareketleri yapmaktan şikayetçi. Aynı hareket kalıbının FARKLI varyasyonlarını kullan: tutuş (geniş/dar/ters/nötr), kablo aparatı (düz bar/halat/V-bar), açı (düz/incline/decline), alet (barbell/dumbbell/kablo/makine), tek taraflı. Son 14 günde yapılan varyasyonu tekrar etme; sadece ana ağır bileşik hareketi (ilerleme takibi için) koruyabilirsin.
-- Her gün en az 1 karın/core hareketi ekle; son 14 günde çalışılmayan bölgeleri (aşağıda) öncelikle kapat.
-- Planın TÜM ana hareketleri bugünün odağına ait olmalı; başka bir kas grubunun gününe ÇEVİRME (karın/core eklemek serbest). "label" alanı bu odağı açıkça söylesin (örn. "${baseInfo.label}").
-- Bu odak için rotasyon önerisi (baz al, varyasyonları değiştirebilirsin): ${baseInfo.exercises.map(e => `${e.name} [${e.region}]`).join(", ")}.
-${cov.text}
-- Bugün beslenme çok düşükse, bunu antrenman yoğunluğuna yansıt ve "sub" alanında kısaca belirt.
-- Adaptasyon fazındaysa hafif ağırlık ve temel hareketler kullan.
-- 5-7 hareket seç.
-- GÖRSEL İÇİN ÖNEMLİ: SADECE aşağıdaki HAREKET KÜTÜPHANESİ'nden seç ve id'yi AYNEN döndür (uygulama görseli bu id ile açıyor). "name" alanına kütüphanedeki ismi yaz.
-HAREKET KÜTÜPHANESİ (id = isim [çalıştırdığı bölge]):
-${LIB_CATALOG_TEXT}
-- SADECE aşağıdaki JSON formatında yanıt ver, başka hiçbir açıklama, markdown fence ekleme:
-{"label": "kısa başlık", "sub": "1 cümlelik gerekçe", "cardio": "opsiyonel kardiyo notu veya null", "exercises": [{"id": "katalogdaki id veya null", "name": "Hareket adı", "scheme": "3 × 10-12", "tip": "1 cümlelik Türkçe form ipucu"}]}`;
-
-  const raw = await callGemini(systemPrompt, [{ role: "user", parts: [{ text: "Bugün için antrenmanımı planla." }] }], 4000);
+  const raw = await callGemini(systemPrompt, [{ role: "user", parts: [{ text: "Bugün için antrenmanımı planla." }] }], 1500, { json: true });
   const clean = extractJson(raw);
   const parsed = JSON.parse(clean);
-  const exercises = (parsed.exercises || []).map((ex, i) => ({ id: isKnownExId(ex.id) ? ex.id : `ai-${Date.now()}-${i}`, name: LIB[ex.id] ? LIB[ex.id].n : ex.name, scheme: ex.scheme, tip: ex.tip, region: LIB[ex.id] ? REGIONS[LIB[ex.id].r] : undefined }));
-  return { label: parsed.label, sub: parsed.sub, cardio: parsed.cardio || null, exercises, focusType };
+  const exercises = (parsed.exercises || []).filter(ex => LIB[ex.id] || ex.name).map((ex, i) => ({ id: isKnownExId(ex.id) ? ex.id : `ai-${Date.now()}-${i}`, name: LIB[ex.id] ? LIB[ex.id].n : ex.name, scheme: ex.scheme, tip: ex.tip || (LIB[ex.id] ? LIB[ex.id].t : ""), region: LIB[ex.id] ? REGIONS[LIB[ex.id].r] : undefined }));
+  const fixed = enforceFocus(exercises, baseInfo.exercises);
+  if (!fixed.exercises.length) throw new Error("AI geçerli bir plan döndürmedi, tekrar dener misin?");
+  // Başlık her zaman günün odağını söylesin (AI başka bir şey yazsa bile).
+  return { label: baseInfo.label, sub: parsed.feedback || parsed.sub, cardio: parsed.cardio || null, exercises: fixed.exercises, focusType };
 }
 
 // Re-tunes an already-generated plan when the day's nutrition has moved on.
@@ -1951,13 +2193,13 @@ TALİMATLAR:
 - Protein düşükse hacmi zorlamadan koru, "sub" alanında protein uyarısı ver.
 - Değişiklik gerekmiyorsa planı aynen döndür.
 - "sub" alanına neyi neden değiştirdiğini 1 cümleyle Türkçe yaz.
-- Mümkün olduğunca şu katalogdan seç ve id döndür; katalogda yoksa id null olsun.
-HAREKET KÜTÜPHANESİ (id = isim [çalıştırdığı bölge]):
-${LIB_CATALOG_TEXT}
+- Yeni hareket eklersen şu listeden seç ve id'yi aynen döndür.
+HAREKETLER (bölge: id'ler):
+${compactCatalog(focusRegionKeys(currentPlan.focusType && PROGRAM[currentPlan.focusType] ? buildProgramDay(currentPlan.focusType, activeDate, null).exercises : currentPlan.exercises))}
 - SADECE şu JSON ile yanıt ver, markdown fence ekleme:
 {"label": "kısa başlık", "sub": "1 cümlelik gerekçe", "cardio": "kardiyo notu veya null", "exercises": [{"id": "katalog id veya null", "name": "Hareket adı", "scheme": "3 × 10-12", "tip": "1 cümlelik form ipucu"}]}`;
 
-  const raw = await callGemini(systemPrompt, [{ role: "user", parts: [{ text: "Planı güncel beslenmeme göre güncelle." }] }], 4000);
+  const raw = await callGemini(systemPrompt, [{ role: "user", parts: [{ text: "Planı güncel beslenmeme göre güncelle." }] }], 1500, { json: true });
   const parsed = JSON.parse(extractJson(raw));
   const byName = {};
   currentPlan.exercises.forEach(ex => { byName[exKey(ex.name)] = ex; });
@@ -1965,13 +2207,16 @@ ${LIB_CATALOG_TEXT}
     const existing = byName[exKey(ex.name)];
     // Reuse the existing id so that completed checkmarks and set logs survive.
     if (existing) return { ...existing, scheme: doneNames.includes(exKey(ex.name)) ? existing.scheme : (ex.scheme || existing.scheme), tip: ex.tip || existing.tip };
-    return { id: isKnownExId(ex.id) ? ex.id : `ai-${Date.now()}-${i}`, name: ex.name, scheme: ex.scheme, tip: ex.tip };
+    return { id: isKnownExId(ex.id) ? ex.id : `ai-${Date.now()}-${i}`, name: LIB[ex.id] ? LIB[ex.id].n : ex.name, scheme: ex.scheme, tip: ex.tip };
   });
   // Safety net: never lose a completed exercise even if the model dropped it.
   currentPlan.exercises.forEach(ex => {
     if (doneNames.includes(exKey(ex.name)) && !exercises.some(n => exKey(n.name) === exKey(ex.name))) exercises.unshift(ex);
   });
-  return { label: parsed.label, sub: parsed.sub, cardio: parsed.cardio || null, exercises };
+  const focusBase = currentPlan.focusType && PROGRAM[currentPlan.focusType] ? buildProgramDay(currentPlan.focusType, activeDate, null).exercises : currentPlan.exercises;
+  const doneIds = new Set(exercises.filter(ex => doneNames.includes(exKey(ex.name))).map(ex => ex.id));
+  const fixed = enforceFocus(exercises, focusBase, doneIds);
+  return { label: currentPlan.label || parsed.label, sub: parsed.sub, cardio: parsed.cardio || null, exercises: fixed.exercises };
 }
 
 async function askCoach(userMessage, profile, targets, history, dayCtx) {
@@ -2770,13 +3015,13 @@ function renderNutrition(entry, targets) {
     </section>
 
     <section class="tile wide"><div class="th"><h2>Ne yedin?</h2></div>
-      <div class="sub">Öğünü anlat, koç kalori ve proteini tahmin etsin. Çalışmazsa alttan elle gir.</div>
-      <div class="compose"><input type="text" class="field" id="mealInput" placeholder="örn. mercimek çorbası, 2 dilim ekmek" aria-label="Ne yedin" value="${esc(mealInputText).replace(/"/g, "&quot;")}" /><button class="send" id="mealSend" aria-label="Analiz et">${UI_SEND}</button></div>
+      <div class="sub">Gramla yazarsan anında hesaplanır (örn. 150 g bulgur pilavı, 150 g tavuk göğsü). Gramsız anlatırsan koç tahmin eder.</div>
+      <div class="compose"><input type="text" class="field" id="mealInput" placeholder="örn. 150 g bulgur, 150 g tavuk" aria-label="Ne yedin" value="${esc(mealInputText).replace(/"/g, "&quot;")}" /><button class="send" id="mealSend" aria-label="Analiz et">${UI_SEND}</button></div>
       ${mealLoading ? `<div class="meal-analyzing">${geminiStatusNote || "öğün analiz ediliyor…"}</div>` : ""}
       ${mealError ? `<div class="chat-error">Analiz başarısız: ${esc(mealError)}. Aşağıdan elle ekleyebilirsin.</div>` : ""}
       ${lastMealResult ? `
         <div class="meal-result-card">
-          <div class="meal-result-head"><span class="meal-result-title">Eklendi</span><span class="chipline" style="margin:0"><span class="chip k">${Math.round(lastMealResult.kcal)} kcal</span><span class="chip p">${Math.round(lastMealResult.protein)} g protein</span><span class="chip f">${Math.round(lastMealResult.fat)} g yağ</span></span></div>
+          <div class="meal-result-head"><span class="meal-result-title">${lastMealResult.local ? "Eklendi · anında hesaplandı" : "Eklendi"}</span><span class="chipline" style="margin:0"><span class="chip k">${Math.round(lastMealResult.kcal)} kcal</span><span class="chip p">${Math.round(lastMealResult.protein)} g protein</span><span class="chip f">${Math.round(lastMealResult.fat)} g yağ</span></span></div>
           ${lastMealResult.breakdown ? `<div class="meal-breakdown">${esc(lastMealResult.breakdown)}</div>` : ""}
           <div class="meal-result-advice">${esc(lastMealResult.advice)}</div>
         </div>` : ""}
@@ -2928,7 +3173,17 @@ function attachNutritionHandlers(entry, targets) {
     const input = document.getElementById("mealInput");
     const description = input.value.trim();
     if (!description || mealLoading) return;
-    if (!getGeminiKey()) { mealError = "API key bulunamadı."; render(); return; }
+    const local = calcMealLocally(description);
+    if (local) {
+      const priorTotals = sumMeals(entry.meals);
+      local.advice = localMealAdvice(local, targets, priorTotals);
+      addMeal(entry, { id: `${Date.now()}`, text: description, breakdown: local.breakdown, kcal: local.kcal, protein: local.protein, carbs: local.carbs, fat: local.fat });
+      lastMealResult = { ...local, description };
+      mealInputText = ""; mealError = "";
+      render();
+      return;
+    }
+    if (!getGeminiKey()) { mealError = "API key bulunamadı. Gramla yazarsan (örn. 150 g tavuk göğsü) anahtarsız da hesaplanır"; render(); return; }
     mealLoading = true; mealError = ""; lastMealResult = null;
     render();
     try {
@@ -3210,7 +3465,7 @@ function renderTraining(entry, phase, weeksRemaining) {
         </div>
       </div>
       <div style="margin-top:16px;display:grid;gap:10px">
-        <button class="tint lime" id="aiGenBtn" ${aiGenLoading || autoGenLoading ? "disabled" : ""}>✨ ${aiGenLoading ? (geminiStatusNote || "Planlanıyor…") : dayInfo.isAI ? "Yeniden Planla" : "Yeni Antrenman Planla"}</button>
+        ${entry.dayType === "rest" ? `<div class="sub">Dinlenme günü. Antrenman yapacaksan yukarıdan 🏋️ Antrenman'ı seç, plan o günün sırasına göre kurulur.</div>` : `<button class="tint lime" id="aiGenBtn" ${aiGenLoading || autoGenLoading ? "disabled" : ""}>✨ ${aiGenLoading ? (geminiStatusNote || "Planlanıyor…") : dayInfo.isAI ? "Yeniden Planla" : "Yeni Antrenman Planla"}</button>`}
       </div>
       ${aiGenError ? `<div class="chat-error">Plan oluşturulamadı: ${esc(aiGenError)}</div>` : ""}
       ${dayInfo.isAI ? `<button class="relink" id="aiRevertBtn">Standart programa dön</button>` : ""}
@@ -3488,12 +3743,12 @@ KURALLAR:
 - Gerçekçi set × tekrar ver (karın için genelde 3 × 12-15 veya süre; ağır bileşikler için 6-10).
 - "why" alanında 1 kısa cümleyle o hareketin NEYİ çalıştırdığını ve neden seçtiğini Türkçe yaz.
 - "intro" alanında 1-2 cümleyle nasıl uygulanacağını söyle (sıra, dinlenme süresi, haftada kaç kez).
-KÜTÜPHANE (id = isim [bölge]):
-${LIB_CATALOG_TEXT}
+KÜTÜPHANE (bölge: id'ler):
+${compactCatalog()}
 SADECE şu JSON ile yanıt ver, markdown fence yok:
 {"intro": "kısa açıklama", "dayFocus": null, "exercises": [{"id": "kütüphane id", "scheme": "3 × 12-15", "why": "kısa gerekçe"}]}
 "dayFocus": Kullanıcı BUGÜNÜN antrenmanını başka bir bölgeye ÇEVİRMEK istiyorsa (örn. "bugün göğüs yapalım", "bacak yerine sırt çalışayım") şu değerlerden biri: ${FOCUS_OPTIONS.filter(o => computePhase(profile, activeDate) === "adaptation" || !o.adaptation).map(o => `"${o.type}" (${o.label})`).join(", ")}. Sadece ekstra hareket ya da belirli bir bölge için öneri istiyorsa null.`;
-  const raw = await callGemini(systemPrompt, [{ role: "user", parts: [{ text: request }] }], 3000);
+  const raw = await callGemini(systemPrompt, [{ role: "user", parts: [{ text: request }] }], 1500, { json: true });
   const parsed = JSON.parse(extractJson(raw));
   const focus = String(parsed.dayFocus || "").toLowerCase();
   if (PROGRAM[focus] && focus !== "rest") {
