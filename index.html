@@ -132,9 +132,9 @@
   .cal-legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 
   /* alttan açılan pencereler */
-  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.22); display: none; align-items: flex-end; justify-content: center; z-index: 70; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: flex-end; justify-content: center; z-index: 70; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
   .modal-backdrop.open { display: flex; }
-  .modal-card { background: rgba(255,255,255,.92); box-shadow: 0 12px 40px rgba(0,0,0,.16); backdrop-filter: saturate(200%) blur(26px); -webkit-backdrop-filter: saturate(200%) blur(26px); border: .5px solid var(--glass-edge); border-radius: 32px; padding: 20px; width: 100%; max-width: 480px; max-height: 85vh; overflow-y: auto; color: var(--fg); }
+  .modal-card { background: rgba(28,28,30,.9); box-shadow: 0 12px 40px rgba(0,0,0,.6); backdrop-filter: saturate(200%) blur(26px); -webkit-backdrop-filter: saturate(200%) blur(26px); border: .5px solid var(--glass-edge); border-radius: 32px; padding: 20px; width: 100%; max-width: 480px; max-height: 85vh; overflow-y: auto; color: var(--fg); }
   .modal-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; gap: 10px; }
   .modal-head .card-eyebrow { font-size: 13px; font-weight: 600; color: var(--fg2); }
   .modal-title { font-weight: 700; font-size: 22px; color: var(--fg); margin-top: 2px; }
@@ -575,7 +575,7 @@ main.grid{margin-top:8px}
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
-const APP_VERSION = "4.13.0";
+const APP_VERSION = "4.13.1";
 const IMG_BASE = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
 const MEDIA = {
   bench: { dbId: "Barbell_Bench_Press_-_Medium_Grip", tip: "Sırtın bankta düz, ayaklar yerde sabit. Bar göğüs hizasına iner, dirsekler tam kilitlenmeden yukarı it." },
@@ -2896,7 +2896,7 @@ function nutritionRingsHtml(entry, targets) {
   const kcalOver = Math.round(totals.kcal) - targets.calorieTarget;
   const warn = fatOver > 0
     ? `<div class="fat-warn">⚠️ Günlük yağ limitini <b>${fatOver}g</b> aştın. Kalan öğünlerde kızartma, tereyağı, kaşar, kuruyemiş ve yağlı et yerine haşlama/ızgara + yağsız yoğurt/lor seç.</div>`
-    : (fatVal >= targets.fatG * 0.85 ? `<div class="fat-warn" style="color:#B8720A;background:#FFF8EB;border-color:#FBD9A8;">Yağ limitine yaklaştın — ${targets.fatG - fatVal}g kaldı. Kalan öğünleri yağsız seç.</div>` : "");
+    : (fatVal >= targets.fatG * 0.85 ? `<div class="fat-warn" style="color:var(--orange);background:color-mix(in srgb,var(--orange) 14%,#1C1C1E);border-color:color-mix(in srgb,var(--orange) 35%,#1C1C1E);">Yağ limitine yaklaştın — ${targets.fatG - fatVal}g kaldı. Kalan öğünleri yağsız seç.</div>` : "");
   const card = ringsCardHtml(activeDate === today ? "BUGÜN NE KALDI" : "O GÜN NE KALDI", [
     row("calories", "Kalori", Math.round(totals.kcal), targets.calorieTarget, "kcal", false),
     row("protein", "Protein", Math.round(totals.protein), targets.proteinG, "g", true),
