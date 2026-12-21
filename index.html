@@ -574,7 +574,7 @@ main.grid{margin-top:14px}
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
-const APP_VERSION = "4.6.0";
+const APP_VERSION = "4.7.0";
 const IMG_BASE = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
 const MEDIA = {
   bench: { dbId: "Barbell_Bench_Press_-_Medium_Grip", tip: "Sırtın bankta düz, ayaklar yerde sabit. Bar göğüs hizasına iner, dirsekler tam kilitlenmeden yukarı it." },
@@ -1330,11 +1330,13 @@ function positionDayType(dateStr, trainingDays, phase, overrides) {
 
 // --- Esnek rotasyon -----------------------------------------------------------
 // Gün tipi takvimdeki sıradan değil, GERÇEKTEN yapılan antrenmanlardan çıkar:
-// kaçırılan gün programı kaydırır. Kurallar:
+// kaçırılan gün programı kaydırır. Geçmişte hiçbir şey işaretlenmeyen gün
+// (gün bitince) dinlenme sayılır. Sıra sadece yapılan antrenmanlara bakar,
+// yarının dinlenme olup olmaması bugünü değiştirmez. Kurallar:
 //  1) Dün bacak yapıldıysa bugün üst vücut.
-//  2) Yarın dinlenme ise bugün bacak (bacak hep dinlenmeden önceki güne düşer).
-//  3) Son iki antrenman da üst vücutsa bacak (bacak ihmal edilmesin).
-//  4) Yoksa üst vücut. İtiş/çekiş ve quad/hip kendi içinde sırayla döner.
+//  2) Son iki antrenman da üst vücutsa bacak (bacak ihmal edilmesin).
+//  3) Yoksa üst vücut. İtiş/çekiş ve quad/hip kendi içinde sırayla döner.
+// Gelecek günler tahmindir: planlanan antrenman günlerinde bu sırayla ilerler.
 // Kullanıcı bir gün için odak seçtiyse (entry.focusType) o geçerli; antrenmana
 // başlanan gün de o anki tipiyle kilitlenir, sonradan kaymaz.
 const UPPER_TYPES = ["upper_push", "upper_pull"];
@@ -1359,6 +1361,10 @@ function sessionHappened(e) {
   if (Object.values(e.doneExercises || {}).some(Boolean)) return true;
   return Object.values(e.exerciseLogs || {}).some(sets => sets && sets.length);
 }
+// Geçmiş gün, kullanıcı "Antrenman" seçmediyse ve hiçbir şey işaretlenmediyse dinlenmedir.
+function pastUnmarked(dateStr, overrides) {
+  return dateStr < today && !(overrides && overrides[dateStr] === true) && !sessionHappened(logs[dateStr]);
+}
 let dayTypeCache = {};
 function clearDayTypeCache() { dayTypeCache = {}; }
 function flexFloor() {
@@ -1377,6 +1383,7 @@ function sessionTypeOn(dateStr, trainingDays, overrides) {
 }
 function flexDayType(dateStr, trainingDays, phase, overrides) {
   if (!isEffectiveTrainingDay(dateStr, trainingDays, overrides)) return "rest";
+  if (pastUnmarked(dateStr, overrides)) return "rest";
   const e = logs[dateStr];
   if (e && e.focusType && PROGRAM[e.focusType]) return e.focusType;
   const recent = [];
@@ -1389,11 +1396,9 @@ function flexDayType(dateStr, trainingDays, phase, overrides) {
     return lastFull && lastFull.t === "full_body_a" ? "full_body_b" : "full_body_a";
   }
   const yesterday = recent[0] && recent[0].gap === 1 ? typeCategory(recent[0].t) : null;
-  const tomorrowRest = !isEffectiveTrainingDay(addDays(dateStr, 1), trainingDays, overrides);
   const last2 = recent.slice(0, 2).map(r => typeCategory(r.t));
   let pool;
   if (yesterday === "lower") pool = UPPER_TYPES;
-  else if (tomorrowRest) pool = LOWER_TYPES;
   else if (last2.length === 2 && last2.every(c => c === "upper")) pool = LOWER_TYPES;
   else pool = UPPER_TYPES;
   const lastSame = recent.find(r => pool.includes(r.t));
@@ -1402,6 +1407,7 @@ function flexDayType(dateStr, trainingDays, phase, overrides) {
 function dayTypeForDate(dateStr, trainingDays, phase, overrides) {
   const floor = flexFloor();
   if (dateStr < floor) {
+    if (pastUnmarked(dateStr, overrides)) return "rest";
     const e = logs[dateStr];
     if (e && e.focusType && PROGRAM[e.focusType] && isEffectiveTrainingDay(dateStr, trainingDays, overrides)) return e.focusType;
     return positionDayType(dateStr, trainingDays, phase, overrides);
@@ -1981,7 +1987,7 @@ async function askCoach(userMessage, profile, targets, history, dayCtx) {
 PROFİL: ${profile.gender === "kadin" ? "Kadın" : "Erkek"}, ${profile.age} yaş, ${profile.heightCm}cm, ${profile.weightKg}kg, ${bodyFatPromptText(profile)}${profile.musclePct ? `, kas %${profile.musclePct}` : ""}.
 ANTRENMAN GEÇMİŞİ: ${statusLine}. Hedef: ${GOALS[profile.goal]?.label}.${labsPromptText(profile)}
 GÜNLÜK HEDEF: ${targets.calorieTarget} kcal, ${targets.proteinG}g protein, ${targets.carbG}g karbonhidrat, ${targets.fatG}g yağ.
-ANTRENMAN PROGRAMI: ${dayCtx.phase === "adaptation" ? "adaptasyon fazında — full body + kardiyo, hafif ağırlık (sonra split'e geçecek)" : "haftada 4 gün Upper/Lower split"}. Program esnek: kaçırılan gün planı kaydırır, bacak günü dinlenmeden önceki güne denk getirilir.
+ANTRENMAN PROGRAMI: ${dayCtx.phase === "adaptation" ? "adaptasyon fazında — full body + kardiyo, hafif ağırlık (sonra split'e geçecek)" : "haftada 4 gün Upper/Lower split"}. Program esnek: işaretlenmeyen geçmiş günler dinlenme sayılır, sıra gerçekten yapılan antrenmanlardan devam eder; önümüzdeki günler tahminidir.
 ÖNÜMÜZDEKİ GÜNLER: ${[1, 2, 3].map(i => { const d = addDays(today, i); return `${turkishDate(d)}: ${dayTypeLine(d)}`; }).join("; ")}.
 BUGÜN (${dayCtx.dateLabel}): antrenman günü ${dayCtx.dayLabel}${dayCtx.totalEx > 0 ? ` (${dayCtx.doneEx}/${dayCtx.totalEx} tamamlandı)` : ""}. Bugüne kadar: ${loggedLine}. Bu hafta tamamlanan antrenman: ${dayCtx.weekDone}/${dayCtx.weekPlanned}.
 SON ANTRENMAN KAYITLARI (beslenme + kaldırılan ağırlıklar):
@@ -2444,7 +2450,6 @@ function renderHome(entry, targets, streak) {
   if (zoneIdx === -1) zoneIdx = fz.bp.length;
 
   const td = profile.trainingDays || DEFAULT_TRAINING_DAYS;
-  const isTrainingDay = isEffectiveTrainingDay(activeDate, td, profile.trainingDayOverrides || {});
   const info = effectiveDayInfo(entry, entry.dayType, activeDate);
   const allEx = [...info.exercises, ...(entry.customExercises || [])];
   const doneCount = allEx.filter(ex => entry.doneExercises[ex.id]).length;
@@ -2475,13 +2480,6 @@ function renderHome(entry, targets, streak) {
   const sleepTxt = entry.sleep == null ? "—" : fmtN(entry.sleep, 1);
 
   return `
-    <section class="tile wide"><div class="th"><h2>${isToday ? "Bugün ne yapıyorsun?" : "O gün ne yaptın?"}</h2></div>
-      <div class="daychoice" role="group" aria-label="Gün tipi">
-        <button class="tr" data-day-choice="train" aria-pressed="${isTrainingDay}">🏋️ Antrenman</button>
-        <button class="rs" data-day-choice="rest" aria-pressed="${!isTrainingDay}">🌙 Dinlenme</button>
-      </div>
-    </section>
-
     <section class="tile wide"><div class="th"><h2>${isToday ? "Günlük Halkalar" : "O Günün Halkaları"}</h2></div>
       <div class="ringrow">${uiRings(rings, 150, 20, 3)}${uiLeg(rings)}</div>
     </section>
@@ -2671,12 +2669,6 @@ function attachHomeHandlers(entry, targets) {
     };
     el.addEventListener("blur", commit);
     el.addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); });
-  });
-  document.querySelectorAll("[data-day-choice]").forEach(el => {
-    el.addEventListener("click", () => {
-      setDayOverride(activeDate, el.dataset.dayChoice === "train");
-      render();
-    });
   });
   document.querySelectorAll("[data-open-cal]").forEach(el => el.addEventListener("click", openCalendarSheet));
 }
@@ -3170,6 +3162,16 @@ function renderTraining(entry, phase, weeksRemaining) {
     ${planAdjustNote && !planAdjustLoading ? `<div class="auto-plan-note wide">🍽️ ${esc(planAdjustNote)}<button class="auto-plan-dismiss" id="planNoteDismiss">✕</button></div>` : ""}
     ${autoGenError ? `<div class="chat-error wide">Otomatik plan kurulamadı: ${esc(autoGenError)}. Standart program gösteriliyor.</div>` : ""}
 
+    <section class="tile wide"><div class="th"><h2>${activeDate === today ? "Bugün ne yapıyorsun?" : "O gün ne yaptın?"}</h2></div>
+      <div class="daychoice" role="group" aria-label="Gün tipi">
+        <button class="tr" data-day-choice="train" aria-pressed="${entry.dayType !== "rest"}">🏋️ Antrenman</button>
+        <button class="rs" data-day-choice="rest" aria-pressed="${entry.dayType === "rest"}">🌙 Dinlenme</button>
+      </div>
+      <div class="sub" style="margin-top:8px">${activeDate < today
+        ? (entry.dayType === "rest" ? "Bu gün işaretlenmediği için dinlenme sayıldı. O gün antrenman yaptıysan Antrenman'ı seçip yaptıklarını işaretle." : "Bu günde yaptığın antrenman sırayı ilerletti.")
+        : "Hiçbir şey işaretlemediğin gün, gün bitince dinlenme sayılır. Sıra kaldığın yerden devam eder."}</div>
+    </section>
+
     <section class="tile wide"><div class="th"><h2>${esc(dayInfo.label)}</h2><div style="display:flex;gap:8px;align-items:center">${dayInfo.isAI ? `<span class="chip" style="color:var(--lime);background:color-mix(in srgb,var(--lime) 18%,transparent)">AI PLANI</span>` : ""}<button class="sm" id="focusOpenBtn" style="width:auto;padding:0 12px;border-radius:15px;font-size:13px" aria-expanded="${focusPickerOpen}">Değiştir</button></div></div>
       ${dayInfo.sub ? `<div class="sub">${esc(dayInfo.sub)}</div>` : ""}
       ${focusPickerOpen ? `<div class="sub" style="margin-top:10px">${activeDate === today ? "Bugün" : "O gün"} ne çalışmak istiyorsun? Sonraki günler buna göre kayar.</div>
@@ -3199,7 +3201,7 @@ function renderTraining(entry, phase, weeksRemaining) {
     </section>
 
     <section class="tile wide"><div class="th"><h2>Hareketler</h2><div style="display:flex;gap:8px"><button class="sm" id="restOpenBtn" aria-label="Mola sayacı">⏱</button>${allEx.length ? `<button class="sm" id="markAllBtn" data-set="${doneAll < allEx.length}" style="width:auto;padding:0 12px;border-radius:15px;font-size:13px">${doneAll < allEx.length ? "Tümü ✓" : "Sıfırla"}</button>` : ""}</div></div>
-      ${totalEx === 0 ? `<div class="rest-note">Bugün planda dinlenme var. Antrenman yapacaksan yukarıdaki "Değiştir"den bölge seç. Yine de antrenman yaptıysan Özet'teki Antrenman kutusundan takvimi açıp bu güne dokunarak işaretleyebilirsin. Aşağıdaki Hareket Önerici'den ekstra hareket de ekleyebilirsin.</div>` : ""}
+      ${totalEx === 0 ? `<div class="rest-note">${activeDate === today ? "Bugün" : "O gün"} dinlenme. Antrenman yapacaksan en üstten "Antrenman"ı seç, sıradaki bölge gelir; istersen "Değiştir"den başka bölge seç. Aşağıdaki Hareket Önerici'den ekstra hareket de ekleyebilirsin.</div>` : ""}
       <div class="exlist">${dayInfo.exercises.map(e => exRow(e, false)).join("")}${customExercises.map(e => exRow(e, true)).join("")}</div>
       ${dayInfo.rotating && totalEx > 0 ? `<div class="sub" style="margin-top:10px">🔁 Program ${programWeekIndex(activeDate) + 1}. hafta varyasyonları. Ana hareketler 3 haftada, yardımcı hareketler her hafta değişir. Beğenmediğine ⇄ bas.</div>` : ""}
       ${dayInfo.isAI && totalEx > 0 ? `<div class="sub" style="margin-top:10px">Beğenmediğin hareketin yanındaki ⇄ ile aynı bölgeyi çalıştıran başka bir hareketle değiştir.</div>` : ""}
@@ -3216,6 +3218,12 @@ function renderTraining(entry, phase, weeksRemaining) {
 
 let focusPickerOpen = false;
 function attachTrainingHandlers(entry) {
+  document.querySelectorAll("[data-day-choice]").forEach(el => {
+    el.addEventListener("click", () => {
+      setDayOverride(activeDate, el.dataset.dayChoice === "train");
+      render();
+    });
+  });
   const focusOpenBtn = document.getElementById("focusOpenBtn");
   if (focusOpenBtn) focusOpenBtn.addEventListener("click", () => { focusPickerOpen = !focusPickerOpen; render(); });
   document.querySelectorAll("[data-focus]").forEach(el => el.addEventListener("click", () => {
